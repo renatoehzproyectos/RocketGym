@@ -71,29 +71,63 @@
   function saveBest(b) { try { localStorage.setItem(BEST_KEY, JSON.stringify(b)); } catch (e) { /* sin almacenamiento */ } }
 
   // ---------------------------------------------------------------- escena
-  // El template del fantasma es el hijo de carMesh que contiene el modelo (no las luces ni los efectos de boost).
+  // El template del fantasma es el hijo de carMesh que contiene el modelo real del Fennec
+  // (no el placeholder BoxGeometry, ni luces, ni efectos de boost).
   function findCarModel() {
     let best = null, bestN = 0;
     for (const c of RS.carMesh.children) {
       if (c.isLight) continue;
       let n = 0;
       c.traverse((o) => {
-        if (o.isMesh && o.geometry && o.geometry.type !== 'ConeGeometry' && !(o.material && o.material.blending === THREE.AdditiveBlending)) n++;
+        if (!o.isMesh || !o.geometry) return;
+        // Ignorar placeholder (caja) y FX aditivos
+        if (o.geometry.type === 'BoxGeometry' || o.geometry.type === 'ConeGeometry') return;
+        if (o.material && o.material.blending === THREE.AdditiveBlending) return;
+        n++;
       });
       if (n > bestN) { best = c; bestN = n; }
     }
     return best;
   }
 
+  // Copia exacta y opaca del auto del jugador (mismos materiales/texturas, sin transparencia).
   function makeGhost(template) {
     const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x5ce1ff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide });
     const body = template.clone(true);
+    const mats = [];
     body.traverse((o) => {
       if (!o.isMesh) return;
-      o.material = mat; o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; o.renderOrder = 20;
+      const src = o.material;
+      if (Array.isArray(src)) {
+        o.material = src.map((m) => {
+          const c = m.clone();
+          c.transparent = false;
+          c.opacity = 1;
+          c.depthWrite = true;
+          c.depthTest = true;
+          if ('blending' in c) c.blending = THREE.NormalBlending;
+          c.needsUpdate = true;
+          mats.push(c);
+          return c;
+        });
+      } else if (src) {
+        const c = src.clone();
+        c.transparent = false;
+        c.opacity = 1;
+        c.depthWrite = true;
+        c.depthTest = true;
+        if ('blending' in c) c.blending = THREE.NormalBlending;
+        c.needsUpdate = true;
+        o.material = c;
+        mats.push(c);
+      }
+      o.castShadow = false;
+      o.receiveShadow = false;
+      o.frustumCulled = false;
     });
-    g.add(body); g.visible = false; g.userData.mat = mat;
+    g.add(body);
+    g.visible = false;
+    g.userData.mats = mats;
     RS.scene.add(g);
     return g;
   }
@@ -125,7 +159,7 @@
         <div class="ar-sub" id="ar-best"></div>
         <div class="ar-row" id="ar-diffs"></div>
         <div class="ar-row"><button id="ar-start" class="ar-btn go" type="button"><span>▶ Start</span></button></div>
-        <div class="ar-hint">Match the translucent ghost's orientation as it reaches you.<br>W/S pitch · A/D yaw · Q/E air roll · Mobile: stick + AR L / AR R · Gamepad supported</div>
+        <div class="ar-hint">Match the ghost car's orientation as it reaches you.<br>W/S pitch · A/D yaw · Q/E air roll · Mobile: stick + AR L / AR R · Gamepad supported</div>
       </div>
       <div id="ar-results" class="ar-card hidden">
         <div class="ar-sub" id="ar-res-ctx"></div>
@@ -296,7 +330,6 @@
       const lane = (n.lane - 1) * S.laneX;
       n.ghost.position.set(_anchor.x + lane * (1 - p), _anchor.y, _anchor.z - S.laneZ * (1 - p));
       n.ghost.quaternion.copy(_base).multiply(n.q);
-      n.ghost.userData.mat.opacity = 0.40 + 0.45 * p;
     }
   }
 
@@ -370,8 +403,21 @@
     S.scene.hidden.forEach((o) => { o.visible = false; });
     document.body.classList.add('ar-on');
 
-    const template = findCarModel();
-    if (template) { const need = Math.ceil(Core.DIFFICULTIES.easy.approachTime / 1.1) + 2; for (let i = 0; i < Math.min(need, 7); i++) S.ghosts.push(makeGhost(template)); }
+    function buildGhostPool() {
+      const template = findCarModel();
+      if (!template) return false;
+      const need = Math.ceil(Core.DIFFICULTIES.easy.approachTime / 1.1) + 2;
+      for (let i = 0; i < Math.min(need, 7); i++) S.ghosts.push(makeGhost(template));
+      return true;
+    }
+    if (!buildGhostPool()) {
+      // El GLB del Fennec aún no terminó de cargar: reintentar un rato
+      let tries = 0;
+      const wait = setInterval(() => {
+        if (!active || !S) { clearInterval(wait); return; }
+        if (buildGhostPool() || ++tries > 40) clearInterval(wait);
+      }, 250);
+    }
 
     buildUI();
     RS.hooks.controls = onControls;
@@ -383,7 +429,7 @@
     if (!active) return;
     active = false;
     RS.hooks.controls = null; RS.hooks.frame = null;
-    S.ghosts.forEach((g) => { RS.scene.remove(g); g.userData.mat.dispose(); });
+    S.ghosts.forEach((g) => { RS.scene.remove(g); (g.userData.mats || []).forEach((m) => m.dispose()); });
     S.scene.hidden.forEach((o) => { o.visible = true; });
     RS.ball.visible = S.scene.ballVisible;
     RS.sim.paused = S.saved.paused; RS.sim.noGoal = S.saved.noGoal;
