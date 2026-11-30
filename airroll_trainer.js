@@ -87,7 +87,7 @@
 
   function makeGhost(template) {
     const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: 0x39d0ff, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mat = new THREE.MeshBasicMaterial({ color: 0x5ce1ff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide });
     const body = template.clone(true);
     body.traverse((o) => {
       if (!o.isMesh) return;
@@ -296,7 +296,7 @@
       const lane = (n.lane - 1) * S.laneX;
       n.ghost.position.set(_anchor.x + lane * (1 - p), _anchor.y, _anchor.z - S.laneZ * (1 - p));
       n.ghost.quaternion.copy(_base).multiply(n.q);
-      n.ghost.userData.mat.opacity = 0.16 + 0.5 * p;
+      n.ghost.userData.mat.opacity = 0.40 + 0.45 * p;
     }
   }
 

@@ -37,7 +37,7 @@ jobs:
           echo "Proyecto en: $(pwd)"
           mkdir -p _site/dist
           cp index.html style.css customui.css rl_look.css game.js gamepad.js multiplayer.js nametags.js bots.js _site/
-          cp recorder.js gym_rules.js gym_core.js gym_ui.js rl_hud.js audio.js _site/
+          cp recorder.js gym_rules.js gym_core.js gym_ui.js rl_hud.js audio.js airroll_core.js airroll_trainer.js _site/
           # Gimnasio: rlcoach (solo los módulos que lista webbots/gym_manifest.json) para Pyodide
           python3 tools/gym/build_manifest.py
           python3 -c "import json,shutil,pathlib; m=json.load(open('webbots/gym_manifest.json')); [(pathlib.Path('_site',f).parent.mkdir(parents=True,exist_ok=True), shutil.copy(f,pathlib.Path('_site',f))) for f in m['files']]"
@@ -59,7 +59,7 @@ jobs:
           # Verificación: falla el job si algún reemplazo o archivo no se aplicó
           chk "rocketsim.${BUILD_ID}.wasm" _site/dist/rocketsim.js
           chk "rocketsim.js?v=${BUILD_ID}" _site/game.js
-          for f in style.css customui.css rl_look.css game.js multiplayer.js nametags.js bots.js gym_core.js gym_ui.js rl_hud.js audio.js; do
+          for f in style.css customui.css rl_look.css game.js multiplayer.js nametags.js bots.js gym_core.js gym_ui.js rl_hud.js audio.js airroll_core.js airroll_trainer.js; do
             chk "$f?v=${BUILD_ID}" _site/index.html
           done
           for f in rl_look.css rl_hud.js audio.js nametags.js audio/manifest.json audio/engine_idle.wav; do
