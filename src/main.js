@@ -1,0 +1,34 @@
+// Punto de entrada. Orden: estilos -> globals que esperan los modos (THREE, Peer) -> juego -> modos.
+// Los modos (src/modes/*) se enganchan solos: esperan el evento 'rs-ready' que lanza game.js y usan `window.RS`.
+import './ui/error-log.js';
+import '@fontsource/barlow-condensed/700-italic.css';
+import '@fontsource/barlow-condensed/800-italic.css';
+import '@fontsource/barlow-condensed/900-italic.css';
+import './styles/style.css';
+import './styles/customui.css';
+import './styles/rl_look.css';
+
+import './three-global.js';            // window.THREE (r128 + GLTFLoader)
+import { Peer } from 'peerjs';
+window.Peer = Peer;                    // multiplayer.js usa el global `Peer`
+
+import { startGame } from './game.js';
+import './input/gamepad.js';           // se inicializa solo (menú de ajustes del mando)
+import { initStartMenu, initAutoUpdate } from './ui/start-menu.js';
+
+// Modos heredados (IIFEs que publican window.Bots, window.Recorder, window.Gym, ...). Orden = el del index.html original.
+import './modes/multiplayer.js';
+import './modes/nametags.js';
+import './modes/bots.js';
+import './modes/recorder.js';
+import './modes/gym_rules.js';
+import './modes/gym_core.js';
+import './modes/gym_ui.js';
+import './modes/rl_hud.js';
+import './modes/audio.js';
+import './modes/airroll_core.js';
+import './modes/airroll_trainer.js';
+
+initStartMenu();
+initAutoUpdate();
+startGame();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera webbots/gym_manifest.json: los archivos de rlcoach que el navegador (Pyodide) necesita para el gimnasio.
+"""Genera public/webbots/gym_manifest.json: los archivos de rlcoach que el navegador (Pyodide) necesita para el gimnasio.
 
 Se calcula importando rlcoach.gym en un intérprete limpio y listando lo que realmente se cargó, así que no hay
 que mantener la lista a mano. Ejecutar tras tocar imports de rlcoach:   python tools/gym/build_manifest.py
@@ -36,6 +36,6 @@ import rlcoach.gym
 res = subprocess.run([sys.executable, "-c", guard], capture_output=True, text=True)
 if res.returncode:
     sys.exit("rlcoach.gym ya no importa sin jsonschema:\n" + res.stderr)
-out = ROOT / "webbots" / "gym_manifest.json"
+out = ROOT / "public" / "webbots" / "gym_manifest.json"
 out.write_text(json.dumps({"root": "tools/rlcoach/src", "files": rel}, indent=1) + "\n", encoding="utf-8")
 print(f"{len(rel)} archivos -> {out.relative_to(ROOT)}")

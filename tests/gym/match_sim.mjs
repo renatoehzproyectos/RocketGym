@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { loadPhysics, TICK } from './sim.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const { MatchRules } = createRequire(import.meta.url)(path.join(ROOT, 'gym_rules.js'));
+const { MatchRules } = createRequire(import.meta.url)(path.join(ROOT, 'src/modes/gym_rules.js'));
 export const GOAL_HW = 892.755, GOAL_H = 642.775;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -72,7 +72,7 @@ export async function runMatch(opts) {
   g.RS = { Module: M, carId: humanId, ctl: ctlHuman, hooks, isGoalPause: () => goalPause > 0 };
   g.Bots = { cars: () => cars.filter((c) => c.kind === 'bot').map((c, i) => ({ index: i + 1, id: c.id, bot: 'SimBot', team: c.team, rank: 'Oro', ok: true, ctl: ctlOf[c.id] || null })) };
   g.__mpCarId2 = null;
-  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'recorder.js'), 'utf8'), { filename: 'recorder.js' });
+  vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'src/modes/recorder.js'), 'utf8'), { filename: 'recorder.js' });
   g.Recorder.start({ playerName: 'Player', hz: 30, force: true });
 
   rules.startCountdown(); rules.startPlay();

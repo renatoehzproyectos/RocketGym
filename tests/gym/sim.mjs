@@ -15,8 +15,8 @@ export async function loadPhysics() {
     }
     return realFetch(u);
   };
-  const mod = await import(pathToFileURL(path.join(ROOT, 'dist', 'rocketsim.js')).href);
-  const M = await mod.default({ locateFile: (f) => pathToFileURL(path.join(ROOT, 'dist', f)).href });
+  const mod = await import(pathToFileURL(path.join(ROOT, 'src', 'vendor', 'rocketsim.js')).href);
+  const M = await mod.default({ locateFile: (f) => pathToFileURL(path.join(ROOT, 'src', 'vendor', f)).href });
   M.init();
   M.createArena();
   return M;

@@ -1,12 +1,12 @@
 // Ejecuta webbots/gymworker.js TAL CUAL en Node con Pyodide real (npm) y un fetch que lee del disco.
-// Uso: node tools/gym/run_worker_node.mjs <recording.prismas.json>   (requiere: npm i pyodide@0.26.4 en PYODIDE_DIR)
+// Uso: node tests/gym/run_worker_node.mjs <recording.prismas.json>   (pyodide está en devDependencies)
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PYO = process.env.PYODIDE_DIR || '/tmp/pyo';
+const PYO = process.env.PYODIDE_DIR || ROOT;   // pyodide viene de node_modules del repo
 const require = createRequire(path.join(PYO, 'x.js'));
 
 export async function startWorker() {
@@ -18,13 +18,14 @@ export async function startWorker() {
     console, JSON, Uint8Array, Promise, String, Object, Error, setTimeout, clearTimeout,
     importScripts: () => { ctx.loadPyodide = (o) => pyodide.loadPyodide(Object.assign({ indexURL: path.join(PYO, 'node_modules', 'pyodide') }, o)); },
     fetch: async (u) => {
-      const p = path.join(ROOT, String(u).replace(/^\.\//, ''));
+      let rel = String(u).replace(/^\.\//, ''); if (rel.startsWith('webbots/')) rel = 'public/' + rel;
+      const p = path.join(ROOT, rel);
       const buf = fs.readFileSync(p);
       return { arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), json: async () => JSON.parse(buf.toString('utf8')) };
     },
     postMessage: (m) => { out.push(m); waiters.splice(0).forEach((w) => w()); },
   });
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'webbots', 'gymworker.js'), 'utf8'), ctx, { filename: 'gymworker.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'public', 'webbots', 'gymworker.js'), 'utf8'), ctx, { filename: 'gymworker.js' });
   const send = (m) => ctx.onmessage({ data: m });
   const next = async (pred) => { for (;;) { const i = out.findIndex(pred); if (i >= 0) return out.splice(i, 1)[0]; await new Promise((r) => waiters.push(r)); } };
   return {

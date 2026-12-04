@@ -12,9 +12,9 @@ import { startWorker } from './run_worker_node.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const req = createRequire(import.meta.url);
-const G = req(path.join(ROOT, 'gym_rules.js'));
-const Core = req(path.join(ROOT, 'gym_core.js'));
-const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'webbots/manifest.json'), 'utf8'));
+const G = req(path.join(ROOT, 'src/modes/gym_rules.js'));
+const Core = req(path.join(ROOT, 'src/modes/gym_core.js'));
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/webbots/manifest.json'), 'utf8'));
 let n = 0; const ok = (m) => { n++; console.log('ok -', m); };
 
 const M = await loadPhysics();
@@ -98,7 +98,7 @@ const store = { load: () => memory.saved, save: (o) => { memory.saved = JSON.par
 
 // recorder.js real
 const g = globalThis; g.window = g; g.addEventListener = () => {}; g.RS = RS; g.Bots = Bots; g.__mpCarId2 = null;
-vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'recorder.js'), 'utf8'), { filename: 'recorder.js' });
+vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'src/modes/recorder.js'), 'utf8'), { filename: 'recorder.js' });
 console.log = ((orig) => (...a) => { if (!String(a[0]).startsWith('[Recorder]')) orig(...a); })(console.log);
 
 const core = Core.create({ RS, Bots, Recorder: g.Recorder, analyzer, ui, store, now: () => clockMs, setTimeout: later, pollMs: 1 });

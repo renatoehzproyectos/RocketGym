@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-const R = createRequire(import.meta.url)('../../gym_rules.js');
-const manifest = JSON.parse(fs.readFileSync(new URL('../../webbots/manifest.json', import.meta.url)));
+const R = createRequire(import.meta.url)('../../src/modes/gym_rules.js');
+const manifest = JSON.parse(fs.readFileSync(new URL('../../public/webbots/manifest.json', import.meta.url)));
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
 
 const ladder = R.buildLadder(manifest.bots);
