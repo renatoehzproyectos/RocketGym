@@ -68,6 +68,7 @@
 #start-menu {
   --bh: clamp(52px, 5.2vw, 86px);
   --bgap: 12px;
+  --stack-base: 6%;   /* base de la pila de botones; los modos nuevos usan la misma variable */
   --start-blue: #0878bd;
   --start-blue-hover: #079be3;
   --start-white: #f5fbff;
@@ -162,11 +163,11 @@
 
 /* Apilado desde abajo (mismo sistema que el menú original) */
 #play-button {
-  bottom: 37.5%;
+  bottom: var(--stack-base);
   animation-delay: 0s;
 }
 #mp-match-button {
-  bottom: calc(37.5% + 1 * (var(--bh) + var(--bgap)));
+  bottom: calc(var(--stack-base) + 1 * (var(--bh) + var(--bgap)));
   animation-delay: .06s;
   background: linear-gradient(180deg, rgba(40, 170, 120, .96), rgba(18, 110, 75, .96));
 }
@@ -177,7 +178,7 @@
 }
 
 #garage-button {
-  bottom: calc(37.5% + 2 * (var(--bh) + var(--bgap)));
+  bottom: calc(var(--stack-base) + 2 * (var(--bh) + var(--bgap)));
   animation-delay: .1s;
   background: linear-gradient(180deg, rgba(90, 70, 200, .96), rgba(50, 35, 140, .96));
 }
@@ -190,7 +191,7 @@
 #start-menu .mp-status {
   position: absolute;
   left: clamp(24px, 6vw, 112px);
-  bottom: calc(37.5% - 36px);
+  bottom: calc(var(--stack-base) - 36px);
   max-width: clamp(240px, 22vw, 400px);
   font-size: 13px;
   color: #9ec8e8;
@@ -224,4 +225,10 @@
 @media (prefers-reduced-motion: reduce) {
   #start-menu button,
   #start-menu .menu-btn { transition: none; animation: none; }
+}
+
+/* Pantallas bajas (móvil en horizontal): botones más compactos para que quepan los 6 modos */
+@media (max-height: 560px) {
+  #start-menu { --bh: 38px; --bgap: 6px; --stack-base: 4%; }
+  #start-menu button span { font-size: 17px; }
 }

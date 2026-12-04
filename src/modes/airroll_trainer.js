@@ -58,7 +58,7 @@
   #ar-results .ar-stats small{font-size:11px;letter-spacing:1px;font-weight:700}
   #ar-root .hidden{display:none!important}
   body.ar-on #hud,body.ar-on #version-tag,body.ar-on #kb-hint,body.ar-on #btn-jump,body.ar-on #btn-powerslide{display:none!important}
-  #ar-button{bottom:calc(37.5% + 2 * (var(--bh) + var(--bgap)));animation-delay:.1s;background:linear-gradient(180deg,rgba(255,150,40,.96),rgba(200,90,0,.96))!important}
+  #ar-button{bottom:calc(var(--stack-base) + 2 * (var(--bh) + var(--bgap)));animation-delay:.1s;background:linear-gradient(180deg,rgba(255,150,40,.96),rgba(200,90,0,.96))!important}
   #ar-button::after{background:rgba(220,110,10,.45)!important}
   #ar-button:hover,#ar-button:focus-visible{background:linear-gradient(180deg,rgba(255,170,70,.98),rgba(215,105,10,.98))!important}
   `;

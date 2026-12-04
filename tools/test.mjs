@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 const fast = process.argv.includes('--fast');
 const steps = [
   ['reglas del gimnasio', 'node', ['tests/gym/test_rules.mjs']],
+  ['mecánicas (guiones vs .wasm)', 'node', ['tests/trainers/test_mechanics.mjs']],
+  ['tiros (puntos y goles vs .wasm)', 'node', ['tests/trainers/test_shots.mjs']],
   ['rlcoach (pytest)', 'python3', ['-m', 'pytest', 'tools/rlcoach/tests', '-q']],
   ['check (build + manifest)', 'node', ['tools/check.mjs']],
 ];

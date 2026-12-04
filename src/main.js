@@ -28,6 +28,8 @@ import './modes/rl_hud.js';
 import './modes/audio.js';
 import './modes/airroll_core.js';
 import './modes/airroll_trainer.js';
+import './modes/mechanics_trainer.js';
+import './modes/shots_trainer.js';
 
 initStartMenu();
 initAutoUpdate();

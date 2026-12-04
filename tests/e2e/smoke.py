@@ -91,6 +91,43 @@ def main():
         stats = d.execute_script("return document.getElementById('stats').textContent")
         print('stats:', stats[:140])
 
+        # ---- entrenadores: abrir, correr un intento completo con entradas inyectadas y leer el resultado
+        def wait(js, secs, label):
+            t = time.time()
+            while time.time() - t < secs:
+                if d.execute_script(js): return True
+                time.sleep(0.5)
+            failures.append('timeout esperando: ' + label); return False
+
+        d.get(url); wait('return !!window.__loaded', 60, 'recarga para entrenadores')
+        d.save_screenshot(str(OUT / '3-menu.png'))
+        d.execute_script("document.getElementById('mech-button').click()")
+        if wait("return !!document.getElementById('mt-go')", 15, 'panel de mecánicas'):
+            d.save_screenshot(str(OUT / '4-mecanicas-menu.png'))
+            # fast aerial con entradas gruesas por tiempo de sim: salto, tirar atrás, segundo salto neutro, boost
+            d.execute_script("""window.__trainerInput = (t) => ({ jump: t < 0.25 || (t >= 0.5 && t < 0.6), boost: true, throttle: 1,
+                pitch: (t < 0.45 || (t > 0.65 && t < 1.0)) ? 1 : 0 });
+                document.getElementById('mt-go').click();""")
+            if wait("return !!document.getElementById('mt-again')", 60, 'resultado de mecánicas'):
+                d.save_screenshot(str(OUT / '5-mecanicas-resultado.png'))
+                r = d.execute_script("return window.MechanicsTrainer.state().last && {score: window.MechanicsTrainer.state().last.score, grade: window.MechanicsTrainer.state().last.grade, n: window.MechanicsTrainer.state().last.checks.length}")
+                print('mecánicas: intento puntuado', r)
+                if not r or r['n'] < 4: failures.append('el resultado de mecánicas no tiene comprobaciones')
+        d.execute_script("window.__trainerInput = null; window.MechanicsTrainer.exit()")
+
+        d.get(url); wait('return !!window.__loaded', 60, 'recarga para tiros')
+        d.execute_script("document.getElementById('shots-button').click()")
+        if wait("return !!document.getElementById('st-go')", 15, 'panel de tiros'):
+            d.save_screenshot(str(OUT / '6-tiros-menu.png'))
+            d.execute_script("""window.__trainerInput = (t) => ({ throttle: 1, boost: true });
+                document.getElementById('st-go').click();""")
+            time.sleep(3)
+            d.save_screenshot(str(OUT / '7-tiros-corriendo.png'))
+            if wait("var S = window.ShotsTrainer.state(); return S && S.session.att >= 1", 90, 'primer tiro resuelto'):
+                d.save_screenshot(str(OUT / '8-tiros-resultado.png'))
+                print('tiros:', d.execute_script("var S=window.ShotsTrainer.state(); return S.session.hit + '/' + S.session.att + ' en el blanco'"))
+        d.execute_script("window.__trainerInput = null; window.ShotsTrainer.exit()")
+
         errs = d.execute_script('return window.__errors || []')
         for e in errs: print('  ERROR JS:', e)
         # WebGL por software puede avisar; solo fallan los errores reales de la app

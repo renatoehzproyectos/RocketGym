@@ -5,7 +5,7 @@ bots (Pyodide), gimnasio (jugar → perder → analizar con rlcoach → practica
 
 ## Comandos (todo desde la raíz)
 - `npm run dev` servidor con recarga · `npm run build` → `dist/` · `npm run check` build + manifest + tamaños
-- `npm test` todo (reglas, pytest rlcoach, check, UI jsdom, ciclo wasm+Pyodide) · `npm run test:fast` sin Pyodide
+- `npm test` todo (reglas, mecánicas, tiros, pytest rlcoach, check, UI jsdom, ciclo wasm+Pyodide) · `npm run test:fast` sin Pyodide
 - `npm run smoke` Firefox real con WebGL por software: carga, conduce, lee `window.__errors`, comprueba modos
   (capturas en `tests/e2e/out/`; **míralas con `view`** tras tocar render/escena).
 
@@ -20,7 +20,16 @@ Sin pantalla (xvfb) Firefox no da WebGL. Pyodide/PeerJS/Google reales no son acc
 - `src/scene/` setup, textures, field, stadium, vehicles, camera-rig · `src/fx/` boost, sonic, world, shadows, sparks
 - `src/input/` controls (teclado/táctil/mando), gamepad · `src/ui/` loading, debug-log, error-log, start-menu
 - `src/modes/` multiplayer, bots, recorder, nametags, audio, rl_hud, airroll_*, gym_rules/core/ui (IIFEs que se enganchan a `window.RS`)
+- Entrenadores nuevos (patrón: `*_core.js` UMD puro y testeable + `*_trainer.js` UI): `mechanics_*` (Fast Aerial, Half Flip, Speed Flip) y `shots_*` (Shot Maps). Comparten `src/ui/trainer-kit.js` + `src/styles/trainer.css`. Guía de uso: `docs/TRAINERS.md`
 - `public/` assets, audio, webbots (workers + bots Python): se sirven tal cual · `tools/rlcoach` Python del análisis · `tests/` gym (node) y e2e
+
+## Entrenadores: lo que hay que saber
+- Scoring = `mechanics_core.js` (`TUNING`). **Los umbrales salen de física real**: `tests/trainers/test_mechanics.mjs` corre guiones ideales y erróneos contra el .wasm; si cambias TUNING o una regla, corre ese test (y recalibra con `harness.mjs`, no a ojo).
+- El .wasm NO puede reiniciar los pads de boost (pequeños: 4 s en reaparecer). Entre intentos que cruzan pads hay que esperar `PAD_RESPAWN` (4.6 s) o los resultados cambian. El trainer lo hace con la cuenta atrás; los tests lo hacen en `harness.place()`.
+- `RS.hooks.tick` lo pisaba `bots.js` (instala su hook async tras cargar su manifest). El kit usa `chainTick` (accesor): úsalo siempre en modos nuevos; nunca asignes `RS.hooks.tick` directo.
+- Gancho de pruebas: `window.__trainerInput = (tSegundos) => ({jump, boost, pitch, ...})` inyecta controles en un intento (lo usa smoke.py). Los controles se aplican 1 vez por frame, no por tick.
+- `setCarPose` solo fija yaw (no pitch/roll) y `setBallState` no fija giro de la pelota: los puntos propios no guardan esos datos.
+- Añadir un botón al menú: `addMenuButton({slot})` (la pila usa `--stack-base` en customui.css).
 
 ## Contratos que no hay que romper
 - `window.RS` (game.js) es la API de los modos; sus modos esperan el evento `rs-ready`. Globals públicos: Bots, Recorder, Gym, RLAudio, NameTags, AirRollTrainer.
