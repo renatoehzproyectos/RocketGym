@@ -20,7 +20,7 @@ export async function createOriginalBoost(){
  const time={value:0},strength={value:0};const qualityControl=document.querySelector('#quality-preset');
  const coneGeometry=new THREE.BufferGeometry();coneGeometry.setAttribute('position',new THREE.Float32BufferAttribute(source.positions,3));coneGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(source.uv,2));coneGeometry.setIndex(source.rearExhaustIndices??source.indices);coneGeometry.computeVertexNormals();
  const coneMaterial=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.NormalBlending,
-  uniforms:{time,strength,water:{value:maps[4]},sheet:{value:maps[5]},gold:{value:new THREE.Vector3(1.5,.8,.2)}},
+  uniforms:{time,strength,water:{value:maps[4]},sheet:{value:maps[5]},gold:{value:new THREE.Vector3(1.5,.42,.06)}},
   vertexShader:`varying vec2 vUv;varying float vAlong;varying vec3 vNormal,vEye;uniform float time;uniform float strength;
    void main(){vUv=uv;vec3 p=position;vAlong=1.-uv.y;
     // BoostConeMesh is attached to chassis_jnt at identity. Preserve every
@@ -30,8 +30,8 @@ export async function createOriginalBoost(){
    void main(){vec2 flow=texture2D(water,vUv*2.+vec2(-time*1.5,time*.15)).rg*2.-1.;
     float noise=texture2D(sheet,vUv*2.+flow*.06+vec2(0.,-time)).r;
     float edge=pow(1.-abs(dot(normalize(vNormal),normalize(vEye))),3.);
-    float fade=clamp(pow(1.-vAlong,3.)*12.,0.,1.);float a=fade*(.45+noise*.55)*strength;
-    vec3 c=gold*mix(3.,6.,step(.5,vUv.x))*(0.6+noise*.4);gl_FragColor=vec4(c,a);
+    float fade=clamp(pow(1.-vAlong,3.)*12.,0.,1.);float a=clamp(fade*(.45+noise*.55)*strength*1.5,0.,1.);
+    vec3 c=gold*mix(1.6,3.,step(.5,vUv.x))*(0.6+noise*.4);gl_FragColor=vec4(c,a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`});
@@ -49,7 +49,7 @@ export async function createOriginalBoost(){
     float cones=texture2D(coneMap,q+vec2(vLife.z*.17,vLife.x*.1)).r;
     float dust=texture2D(dustMap,q).r;
     float shape=cloud*smoothstep(.1,.7,n.r*.5+cones*.35+dust*.15);
-    float a=shape*vLife.y;if(a<.003)discard;
+    float a=clamp(shape*vLife.y*1.8,0.,1.);if(a<.003)discard;
     gl_FragColor=vec4(vTint*(.6+1.4*n.g),a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -58,7 +58,7 @@ export async function createOriginalBoost(){
  const flareMaterial=new THREE.SpriteMaterial({map:maps[6],color:new THREE.Color(4.5,.9375,.15),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0});
  const flare=new THREE.Sprite(flareMaterial);flare.name='Original Alpha boost CloudyFlare';flare.position.copy(rocketSocket);flare.scale.set(80,80,1);object.add(flare);
  const flareEye=new THREE.Vector3(),flareAxis=new THREE.Vector3();
- flare.onBeforeRender=(renderer,scene,camera)=>{flare.getWorldPosition(flareEye);flareEye.sub(camera.position).normalize();flareAxis.set(-1,0,0).transformDirection(object.matrixWorld);const facing=-flareEye.dot(flareAxis);flareMaterial.opacity=strength.value*.25*THREE.MathUtils.smoothstep(facing,-.985,.766);};
+ flare.onBeforeRender=(renderer,scene,camera)=>{flare.getWorldPosition(flareEye);flareEye.sub(camera.position).normalize();flareAxis.set(-1,0,0).transformDirection(object.matrixWorld);const facing=-flareEye.dot(flareAxis);flareMaterial.opacity=strength.value*.45*THREE.MathUtils.smoothstep(facing,-.985,.766);};
  const pool=Array.from({length:max},()=>({p:new THREE.Vector3(),local:false,age:2,seed:0,size:0,vy:0,vx:0,nozzle:0}));
  const center=new THREE.Vector3(),previous=new THREE.Vector3(),offset=new THREE.Vector3(),world=new THREE.Vector3(),delta=new THREE.Vector3();
  let cursor=0,distanceRemainder=0,driveRemainder=0,initialized=false,random=73519;
@@ -84,7 +84,7 @@ export async function createOriginalBoost(){
    if(p.local){world.copy(sockets[p.nozzle]);world.x+=p.vx*p.age;world.applyMatrix4(object.matrixWorld);}else{p.p.y+=p.vy*.01*p.age*dt;world.copy(p.p);}
    const o=count*4;positions[o]=world.x;positions[o+1]=world.y;positions[o+2]=world.z;positions[o+3]=p.size*.01*sample(p.local?driveSize:trailSize,age,0,3);
    life[o]=age;life[o+1]=sample(p.local?driveAlpha:trailAlpha,age);life[o+2]=p.seed;life[o+3]=p.local?1:0;
-   const c=count*3;tints[c]=2.5*(p.local?sample(driveColor,age,0,3):1);tints[c+1]=p.local?sample(driveColor,age,1,3):1;tints[c+2]=.125*(p.local?sample(driveColor,age,2,3):1);count++;
+   const c=count*3;tints[c]=2.5*(p.local?sample(driveColor,age,0,3):1);tints[c+1]=.55*(p.local?sample(driveColor,age,1,3):1);tints[c+2]=.1*(p.local?sample(driveColor,age,2,3):1);count++;
   }
   geometry.instanceCount=count;geometry.attributes.particle.needsUpdate=true;geometry.attributes.life.needsUpdate=true;geometry.attributes.tint.needsUpdate=true;
   cone.visible=strength.value>.005;flare.visible=cone.visible;object.visible=count>0||cone.visible;object.userData.particleCount=count;object.userData.nozzleSockets=attachments.sockets;

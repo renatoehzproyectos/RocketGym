@@ -81,6 +81,8 @@ export async function startGame() {
   const fxLayer = await createFxLayer({ renderer, camera, Module, carId });   // boost / dodge / supersonic / humo de Malik
   const vehicles = createVehicles({ Module, scene, hb, textures, carEnvMap });
   const { ball, carMesh, ballState0 } = vehicles;
+  // Pelota de Malik: la de RocketGym sigue existiendo (física, sombras, FX) pero deja de dibujarse (capa 1: la cámara solo ve la 0).
+  if (mapLayer && mapLayer.hasBall) ball.traverse((o) => o.layers.set(1));
 
   // ---- efectos ----
   const boost = createBoostFx({ scene, hb, carMesh });

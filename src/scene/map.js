@@ -41,6 +41,8 @@ export async function createMapLayer({ renderer, camera, onStatus }) {
     mapApi = map;
     const pos = { x: 0, y: 0, z: 0 }, quat = { x: 0, y: 0, z: 0, w: 1 };
     return {
+      hasBall: map.hasBall,
+      setBall: (pos, q, visible) => map.setBall(pos, q, visible),
       render(plane) {
         if (malikPose.valid && !query.get('dbgcam')) {   // cámara de Malik: el mapa usa su pose original (marco del mapa)
           map.render(malikPose.pos, malikPose.quat, malikPose.fov, camera.aspect, camera.near, camera.far, plane, true);

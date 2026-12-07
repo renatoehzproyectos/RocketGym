@@ -14,6 +14,7 @@ import {setDetailReflection,updateDetailTime} from './recovered-details.js';
 import {createQualityPresets} from './quality-presets.js';
 import {optimizeSceneUniforms} from './compact-uniforms.js';
 import {setCameraVisibility} from './camera-visibility.js';
+import {createRGBall} from './rg-ball.js';
 
 export async function createRGMap({canvas, pixelRatio = 0.6, onStatus = () => {}} = {}) {
   // Elementos que espera quality-presets (ocultos).
@@ -53,12 +54,17 @@ export async function createRGMap({canvas, pixelRatio = 0.6, onStatus = () => {}
     if (q === 'realistic') await (await grassCaptureReady).capture(scene, ground, {force: true});
   }}).catch(console.error);
 
+  // Pelota de Malik (se agrega al final para no pasar por el optimizador de uniformes ni las simplificaciones de calidad).
+  let ball = null;
+  try { ball = await createRGBall(scene); } catch (err) { console.error('Pelota de Malik no disponible, uso la anterior:', err); }
+
   const t0 = performance.now();
   const qY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
   const q = new THREE.Quaternion();
   let w = 0, h = 0;
   return {
-    renderer, scene, camera,
+    renderer, scene, camera, hasBall: !!ball,
+    setBall(pos, q, visible) { if (ball) ball.set(pos, q, visible); },
     setSize(width, height) { w = width; h = height; renderer.setSize(width, height, false); },
     /** Resolución interna: relación de píxeles respecto a píxeles CSS (0.5 = 50%, 2 = 200%). */
     setPixelRatio(r) { renderer.setPixelRatio(r); if (w && h) renderer.setSize(w, h, false); },
