@@ -11,16 +11,17 @@ export function createScene() {
     canvas,
     antialias: !COARSE,
     powerPreference: COARSE ? 'low-power' : 'high-performance',
-    alpha: false,
+    alpha: true,
     stencil: false,
     depth: true,
   });
+  renderer.setClearColor(0x000000, 0);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(COARSE ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.outputEncoding = THREE.sRGBEncoding;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a0e14);
+  scene.background = null;   // el fondo lo dibuja el canvas del mapa
 
   // Hemisphere + soft directional so MeshStandardMaterial (Fennec body/wheels) is not pitch-black
   scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x3a5a3a, 0.8));

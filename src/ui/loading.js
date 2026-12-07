@@ -6,17 +6,12 @@ export const LOADING_ASSETS = [
   // name, url, sizeBytes (from actual files — used as fallback if no Content-Length)
   { name: 'Física WASM', url: 'dist/rocketsim.wasm', size: 841316 },
   { name: 'Fennec', url: 'assets/fennec.glb', size: 2780032 },
-  { name: 'Estadio', url: 'assets/champions.glb', size: 6676848 },
   { name: 'Pelota', url: 'assets/ball.glb', size: 111276 },
   { name: 'Textura pelota', url: 'assets/ball_d.webp', size: 71312 },
   { name: 'Chasis D', url: 'assets/Chassis_Grain_D.webp', size: 110830 },
   { name: 'Chasis N', url: 'assets/Chassis_Grain_N.webp', size: 165808 },
   { name: 'Ruedas D', url: 'assets/Alpha_D.webp', size: 84596 },
   { name: 'Ruedas N', url: 'assets/Alpha_N.webp', size: 91916 },
-  { name: 'Césped D', url: 'assets/grass_d.webp', size: 245232 },
-  { name: 'Césped N', url: 'assets/grass_n.webp', size: 430096 },
-  { name: 'Césped R', url: 'assets/grass_r.webp', size: 59888 },
-  { name: 'Suelo', url: 'assets/ground_d.webp', size: 198752 },
   { name: 'Cielo', url: 'assets/sky.webp', size: 4282 },
 ];
 export const TOTAL_BYTES = LOADING_ASSETS.reduce((s, a) => s + a.size, 0);

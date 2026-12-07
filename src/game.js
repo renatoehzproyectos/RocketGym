@@ -13,8 +13,7 @@ import { startLoop } from './core/loop.js';
 import { cam, updateCamera } from './scene/camera-rig.js';
 import { createScene } from './scene/setup.js';
 import { createTextures } from './scene/textures.js';
-import { buildField } from './scene/field.js';
-import { buildStadium } from './scene/stadium.js';
+import { createMapLayer } from './scene/map.js';
 import { createVehicles } from './scene/vehicles.js';
 import { createBoostFx } from './fx/boost.js';
 import { createSonicFx } from './fx/sonic.js';
@@ -75,8 +74,8 @@ export async function startGame() {
   const view = createScene();
   const { scene, camera, renderer, carEnvMap } = view;
   const textures = createTextures({ renderer, scene });
-  buildField({ scene, textures });
-  buildStadium({ scene, camera, textures });
+  // El mapa (Beckwith Park de Malik) reemplaza la cancha y el estadio originales.
+  const mapLayer = await createMapLayer({ renderer, camera, onStatus: (t) => loadingUI.set(loadingUI.loaded, t) });
   const vehicles = createVehicles({ Module, scene, hb, textures, carEnvMap });
   const { ball, carMesh, ballState0 } = vehicles;
 
@@ -110,5 +109,5 @@ export async function startGame() {
   };
   window.dispatchEvent(new Event('rs-ready'));
 
-  startLoop({ Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog, sim, hooks });
+  startLoop({ mapLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog, sim, hooks });
 }

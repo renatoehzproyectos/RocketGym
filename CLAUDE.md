@@ -17,7 +17,7 @@ Sin pantalla (xvfb) Firefox no da WebGL. Pyodide/PeerJS/Google reales no son acc
 ## Mapa
 - `src/main.js` entrada · `src/game.js` cablea módulos y publica `window.RS` · `src/config.js` constantes y `query` (URL)
 - `src/core/` coords, physics-state (snapshot prev/curr), containment, match (gol/saque), loop (orden por frame)
-- `src/scene/` setup, textures, field, stadium, vehicles, camera-rig · `src/fx/` boost, sonic, world, shadows, sparks
+- `src/scene/` setup, textures, vehicles, camera-rig · `src/fx/` boost, sonic, world, shadows, sparks
 - `src/input/` controls (teclado/táctil/mando), gamepad · `src/ui/` loading, debug-log, error-log, start-menu
 - `src/modes/` multiplayer, bots, recorder, nametags, audio, rl_hud, airroll_*, gym_rules/core/ui (IIFEs que se enganchan a `window.RS`)
 - Entrenadores nuevos (patrón: `*_core.js` UMD puro y testeable + `*_trainer.js` UI): `mechanics_*` (Fast Aerial, Half Flip, Speed Flip) y `shots_*` (Shot Maps). Comparten `src/ui/trainer-kit.js` + `src/styles/trainer.css`. Guía de uso: `docs/TRAINERS.md`

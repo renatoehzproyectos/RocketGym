@@ -49,7 +49,6 @@ export function createTextures({ renderer, scene }) {
   let skyEnvTex = null;
   loadTex('assets/sky.webp', { onLoad: t => {
     t.mapping = THREE.EquirectangularReflectionMapping;
-    scene.background = t;
     try {
       const pm = new THREE.PMREMGenerator(renderer);
       skyEnvTex = pm.fromEquirectangular(t).texture; pm.dispose();

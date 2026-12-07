@@ -8,7 +8,7 @@ import { loadingUI } from '../ui/loading.js';
 
 export function startLoop(ctx) {
   const {
-    Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog,
+    mapLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog,
     sim: SIM, hooks: HOOKS,
   } = ctx;
   const { renderer, scene, camera } = view;
@@ -222,6 +222,7 @@ export function startLoop(ctx) {
 
     if (HOOKS.frame) HOOKS.frame(dt, state.curr);
     updateWorldFx(dt, now);
+    if (mapLayer) mapLayer.render();
     renderer.render(scene, camera);
     if (!window.__loaded) {
       window.__loaded = true;
