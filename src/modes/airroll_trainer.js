@@ -82,7 +82,7 @@
         if (!o.isMesh || !o.geometry) return;
         // Ignorar placeholder (caja) y FX aditivos
         if (o.geometry.type === 'BoxGeometry' || o.geometry.type === 'ConeGeometry') return;
-        if (o.material && o.material.blending === THREE.AdditiveBlending) return;
+        if (o.material && (o.material.blending === THREE.AdditiveBlending || o.material.userData.rgAdditive)) return;
         n++;
       });
       if (n > bestN) { best = c; bestN = n; }

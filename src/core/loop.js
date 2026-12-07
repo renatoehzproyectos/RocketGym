@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { TICK_TIME, UU_TO_M } from '../config.js';
 import { rsToThreeInto, rsRotToThreeQuat } from './coords.js';
+import { fixAdditiveBlending } from '../scene/alpha-fix.js';
 import { cam, updateCamera, updateMalikCamera, lastCameraPlane, DBG_CAM } from '../scene/camera-rig.js';
 import { loadingUI } from '../ui/loading.js';
 
@@ -28,6 +29,7 @@ export function startLoop(ctx) {
   const carQuatPrev = new THREE.Quaternion();
   const carQuatCurr = new THREE.Quaternion();
   const ballPosUU = { x: 0, y: 0, z: 0 };
+  let fixTick = 0;
   const carPosUU = { x: 0, y: 0, z: 0 };
   const bp3 = { x: 0, y: 0, z: 0 };
   const cp3 = { x: 0, y: 0, z: 0 };
@@ -228,6 +230,7 @@ export function startLoop(ctx) {
 
     if (HOOKS.frame) HOOKS.frame(dt, state.curr);
     updateWorldFx(dt, now);
+    if ((fixTick++ % 90) === 0) fixAdditiveBlending(view.scene);   // FX creados tarde (chispas, halos) también
     if (mapLayer) mapLayer.render(lastCameraPlane);
     if (fxLayer && !DBG_CAM) fxLayer.render();
     renderer.render(scene, camera);

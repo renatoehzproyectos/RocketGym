@@ -12,6 +12,23 @@ const OCTANE = {wheels: [
   {connectionXYZ: [-33.75, 29.5, 20.755], radius: 15, suspensionRestLength: 38},
 ]};
 
+// Canvas transparente: el blending aditivo estándar también suma alfa y los texels negros del flare/sprites salen como cuadros negros.
+// Se deja el alfa intacto: color = src*alfa + dst, alfa = dst.
+function keepAlphaOnAdditive(root) {
+  root.traverse((o) => {
+    const m = o.material;
+    if (!m) return;
+    for (const mat of Array.isArray(m) ? m : [m]) {
+      if (mat.blending !== THREE.AdditiveBlending) continue;
+      mat.blending = THREE.CustomBlending;
+      mat.blendEquation = THREE.AddEquation; mat.blendEquationAlpha = THREE.AddEquation;
+      mat.blendSrc = THREE.SrcAlphaFactor; mat.blendDst = THREE.OneFactor;
+      mat.blendSrcAlpha = THREE.ZeroFactor; mat.blendDstAlpha = THREE.OneFactor;
+      mat.needsUpdate = true;
+    }
+  });
+}
+
 export async function createRGFx({canvas, pixelRatio = 1} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, alpha: true, antialias: false, powerPreference: 'high-performance'});
   renderer.setPixelRatio(pixelRatio);
@@ -23,6 +40,8 @@ export async function createRGFx({canvas, pixelRatio = 1} = {}) {
   const car = new THREE.Object3D(); root.add(car);
   const boost = await createOriginalBoost(); car.add(boost.object);
   const effects = await createVehicleEffects(scene, car, camera, OCTANE);
+
+  keepAlphaOnAdditive(scene);
 
   // Estado en el formato que espera vehicle-effects.js (índices de rocket-play.js).
   const s = new Float64Array(100);
