@@ -194,10 +194,24 @@ function readLook() {
   cameraInput.lookX = lx; cameraInput.lookY = ly; cameraInput.padRear = rear;
 }
 
-const _mp = { x: 0, y: 0, z: 0 }, _mq = new THREE.Quaternion(), _qY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const _mBasis = new THREE.Matrix4(), _mR = new THREE.Vector3(), _mU = new THREE.Vector3(), _mB = new THREE.Vector3(), _mQ = new THREE.Quaternion();
 const _in = { dt: 0, aspect: 1, ballCam: true, settings: cameraSettings, rear: false, lookX: 0, lookY: 0,
   pos: [0, 0, 0], fwd: [0, 0, 0], right: [0, 0, 0], up: [0, 0, 0], vel: [0, 0, 0], ball: [0, 0, 0], onGround: false, supersonic: false, boosting: false };
 export let lastCameraPlane = null;
+// Pose original de Malik (marco del mapa: x, z, y en metros de 100 uu). El mapa se dibuja con ella tal cual.
+export const malikPose = { pos: { x: 0, y: 0, z: 0 }, quat: { x: 0, y: 0, z: 0, w: 1 }, fov: 110, valid: false };
+let gameCanvasFlipped = false;
+// El marco de Malik (x, z, y) y el de RocketGym (x, z, -y) difieren por un espejo en Z. Antes se compensaba con un giro de 180° en Y,
+// que además invertía X: la cámara quedaba reflejada respecto al auto. Ahora la posición se refleja en Z (sin tocar X) y la orientación
+// usa (-derecha, arriba, atrás) reflejados; así la imagen del juego sale invertida horizontalmente y se corrige girando el canvas del juego (scaleX(-1)).
+function flipGameCanvas(on) {
+  if (gameCanvasFlipped === on) return;
+  const c = document.getElementById('c');
+  if (!c) return;
+  c.style.transform = on ? 'scaleX(-1)' : '';
+  gameCanvasFlipped = on; window.__rgCanvasFlipped = on;
+}
+export const isGameCanvasFlipped = () => gameCanvasFlipped;
 
 /** Cámara de Malik: devuelve true si la aplicó. rot9 = [forward, right, up] (RocketSim). */
 export function updateMalikCamera(camera, carPos, rot9, carVel, ballPos, onGround, supersonic, boosting, dt) {
@@ -208,10 +222,19 @@ export function updateMalikCamera(camera, carPos, rot9, carVel, ballPos, onGroun
   for (let i = 0; i < 3; i++) { _in.pos[i] = carPos[i]; _in.fwd[i] = rot9[i]; _in.right[i] = rot9[3 + i]; _in.up[i] = rot9[6 + i]; _in.vel[i] = carVel[i]; _in.ball[i] = ballPos[i]; }
   _in.onGround = onGround; _in.supersonic = supersonic; _in.boosting = boosting;
   const o = malik.update(_in);
-  // Marco del mapa -> marco de RocketGym: giro de 180° en Y y escala x2 (ver public/map/rg-map.js).
-  camera.position.set(-o.x * 2, o.y * 2, -o.z * 2);
-  _mq.set(o.qx, o.qy, o.qz, o.qw); camera.quaternion.copy(_qY).multiply(_mq);
+  // Pose para el mapa (marco de Malik, sin cambios).
+  malikPose.pos.x = o.x; malikPose.pos.y = o.y; malikPose.pos.z = o.z;
+  malikPose.quat.x = o.qx; malikPose.quat.y = o.qy; malikPose.quat.z = o.qz; malikPose.quat.w = o.qw;
+  malikPose.fov = o.fov; malikPose.valid = true;
+  // Pose para el canvas del juego (marco de RocketGym, 1 unidad = 50 uu): reflejo en Z.
+  camera.position.set(o.x * 2, o.y * 2, -o.z * 2);
+  _mQ.set(o.qx, o.qy, o.qz, o.qw);
+  _mBasis.makeRotationFromQuaternion(_mQ);
+  _mR.setFromMatrixColumn(_mBasis, 0); _mU.setFromMatrixColumn(_mBasis, 1); _mB.setFromMatrixColumn(_mBasis, 2);
+  _mBasis.makeBasis(_mR.set(-_mR.x, -_mR.y, _mR.z), _mU.set(_mU.x, _mU.y, -_mU.z), _mB.set(_mB.x, _mB.y, -_mB.z));
+  camera.quaternion.setFromRotationMatrix(_mBasis);
   if (camera.fov !== o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); }
+  flipGameCanvas(true);
   lastCameraPlane = o.plane;
   return true;
 }

@@ -60,10 +60,16 @@ export async function createRGMap({canvas, pixelRatio = 0.6, onStatus = () => {}
   return {
     renderer, scene, camera,
     setSize(width, height) { w = width; h = height; renderer.setSize(width, height, false); },
+    /** Resolución interna: relación de píxeles respecto a píxeles CSS (0.5 = 50%, 2 = 200%). */
+    setPixelRatio(r) { renderer.setPixelRatio(r); if (w && h) renderer.setSize(w, h, false); },
     /** pos/quat de la cámara de RocketGym; fov vertical en grados. */
-    render(pos, quat, fov, aspect, near, far, plane) {
-      camera.position.set(-pos.x / 2, pos.y / 2, -pos.z / 2);
-      q.set(quat.x, quat.y, quat.z, quat.w); camera.quaternion.copy(qY).multiply(q);
+    render(pos, quat, fov, aspect, near, far, plane, direct = false) {
+      if (direct) {   // pose ya en el marco del mapa (cámara de Malik): sin giro ni escala
+        camera.position.set(pos.x, pos.y, pos.z); camera.quaternion.set(quat.x, quat.y, quat.z, quat.w);
+      } else {
+        camera.position.set(-pos.x / 2, pos.y / 2, -pos.z / 2);
+        q.set(quat.x, quat.y, quat.z, quat.w); camera.quaternion.copy(qY).multiply(q);
+      }
       camera.fov = fov; camera.aspect = aspect; camera.near = Math.max(0.05, near / 2); camera.far = 20000;
       camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
       setCameraVisibility(camera, plane || null);   // corte de vallas/pancartas del lado de la cámara (como en el juego de Malik)

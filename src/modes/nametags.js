@@ -34,6 +34,7 @@
     if (!RS || !mesh || !window.THREE) { hide(key); return; }
     if (!v) v = new THREE.Vector3();
     v.set(mesh.position.x, mesh.position.y + HEIGHT, mesh.position.z).project(RS.camera);
+    if (window.__rgCanvasFlipped) v.x = -v.x;   // el canvas del juego va reflejado con la cámara de Malik
     if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) { hide(key); return; }   // detrás de la cámara / fuera de pantalla
     const t = get(key);
     if (t.text !== text) { t.el.textContent = text; t.text = text; }

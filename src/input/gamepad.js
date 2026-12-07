@@ -1,6 +1,7 @@
 // Soporte de mando (PS4 DualShock 4 / mapeo estándar de Gamepad API) + menú de ajustes
 // estilo Rocket League dibujado con la estética ImGui de CustomUI.
 
+import { getMapScale, setMapScale, MAP_SCALE_MIN, MAP_SCALE_MAX, MAP_SCALE_DEFAULT } from '../scene/map.js';
 import { cameraSettings, saveCameraSettings, restoreCameraDefaults, resetMalikCamera, cam as camState } from '../scene/camera-rig.js';
 
 const PS4_BUTTONS = ['Cruz ✕', 'Círculo ○', 'Cuadrado □', 'Triángulo △', 'L1', 'R1', 'L2', 'R2',
@@ -206,6 +207,9 @@ function renderMenu() {
   } else if (activeTab === 'camera') {
     h += `<div class="cui-sep">Cámara (de Malik · Beckwith Park)</div>`;
     h += CAM_SLIDERS.map(camSliderHTML).join('') + CAM_CHECKS.map(([k, l]) => camCheckHTML(k, l)).join('');
+    { const m = getMapScale(), pct = ((m - MAP_SCALE_MIN) / (MAP_SCALE_MAX - MAP_SCALE_MIN)) * 100;
+      h += `<div class="cui-sep">Mapa</div><div class="cui-row"><label>Resolución del mapa</label><div class="cui-slider" style="--p:${pct}%">
+        <input type="range" data-mapscale="1" min="${MAP_SCALE_MIN}" max="${MAP_SCALE_MAX}" step="10" value="${m}"><span class="cui-val">${m}%</span></div></div>`; }
     h += `<div class="cui-info">C = ball cam · clic central o R3 = vista trasera · stick derecho = mirar alrededor.</div>`;
   } else if (activeTab === 'bindings') {
     h += `<div class="cui-sep">Asignación de botones (PS4)</div>`;
@@ -276,6 +280,12 @@ export function initControllerUI() {
   document.body.appendChild(gear);
 
   root.addEventListener('input', (e) => {
+    if (e.target.dataset.mapscale) {
+      const v = setMapScale(parseFloat(e.target.value)), sl = e.target.parentElement;
+      sl.style.setProperty('--p', ((v - MAP_SCALE_MIN) / (MAP_SCALE_MAX - MAP_SCALE_MIN)) * 100 + '%');
+      sl.querySelector('.cui-val').textContent = v + '%';
+      return;
+    }
     const ck = e.target.dataset.cam;
     if (ck) {
       if (e.target.type === 'checkbox') cameraSettings[ck] = e.target.checked;
@@ -305,7 +315,7 @@ export function initControllerUI() {
     else if (t.dataset.close) toggleMenu(false);
     else if (t.dataset.bind) { rebinding = t.dataset.bind; renderMenu(); }
     else if (t.dataset.unbind) { settings.bindings[t.dataset.unbind] = -1; save(); renderMenu(); }
-    else if (t.dataset.reset) { if (activeTab === 'camera') restoreCameraDefaults(); else { settings = structuredClone(DEFAULTS); save(); } renderMenu(); }
+    else if (t.dataset.reset) { if (activeTab === 'camera') { restoreCameraDefaults(); setMapScale(MAP_SCALE_DEFAULT); } else { settings = structuredClone(DEFAULTS); save(); } renderMenu(); }
     else if (t.dataset.test) rumble(1, 1, 400);
   });
   window.addEventListener('keydown', (e) => { if (e.code === 'Escape') toggleMenu(); });
