@@ -2,6 +2,7 @@
 // Teclas: B boost infinito · R reset balón · C cámara. Boost infinito: ?infboost=0/1 (se recuerda en localStorage).
 import { pollGamepad } from './gamepad.js';
 import { query } from '../config.js';
+import { cameraSettings } from '../scene/camera-rig.js';
 
 export function createControls({ cam, doResetBall }) {
   // ---------- controles (teclado + mobile UI) ----------
@@ -32,9 +33,9 @@ export function createControls({ cam, doResetBall }) {
     keys.add(e.code);
     if (e.code === 'KeyB') toggleInfBoost();
     if (e.code === 'KeyR') doResetBall();
-    if (e.code === 'KeyC') cam.ballCam = !cam.ballCam;
+    if (e.code === 'KeyC' && !e.repeat) cam.ballCam = cameraSettings.toggleBallCam ? !cam.ballCam : true;
   });
-  window.addEventListener('keyup', e => keys.delete(e.code));
+  window.addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyC' && !cameraSettings.toggleBallCam) cam.ballCam = false; });
 
   // Objeto de controles reutilizado (no se crea uno nuevo cada frame).
   const ctl = { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false };
@@ -233,7 +234,7 @@ export function createControls({ cam, doResetBall }) {
       boost = boost || gp.boost;
       handbrake = handbrake || gp.handbrake;
       if (gp.resetPressed) doResetBall();
-      if (gp.camPressed) cam.ballCam = !cam.ballCam;
+      if (gp.camPressed) cam.ballCam = cameraSettings.toggleBallCam ? !cam.ballCam : true;
     }
 
     ctl.throttle = throttle;

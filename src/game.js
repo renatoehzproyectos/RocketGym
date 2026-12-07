@@ -10,7 +10,7 @@ import { createPhysicsState } from './core/physics-state.js';
 import { createContainment } from './core/containment.js';
 import { createMatchFlow } from './core/match.js';
 import { startLoop } from './core/loop.js';
-import { cam, updateCamera } from './scene/camera-rig.js';
+import { cam, updateCamera, initMalikCamera } from './scene/camera-rig.js';
 import { createScene } from './scene/setup.js';
 import { createTextures } from './scene/textures.js';
 import { createMapLayer } from './scene/map.js';
@@ -75,6 +75,7 @@ export async function startGame() {
   const { scene, camera, renderer, carEnvMap } = view;
   const textures = createTextures({ renderer, scene });
   // El mapa (Beckwith Park de Malik) reemplaza la cancha y el estadio originales.
+  await initMalikCamera();   // cámara de Malik (WASM + colisión del estadio)
   const mapLayer = await createMapLayer({ renderer, camera, onStatus: (t) => loadingUI.set(loadingUI.loaded, t) });
   const vehicles = createVehicles({ Module, scene, hb, textures, carEnvMap });
   const { ball, carMesh, ballState0 } = vehicles;

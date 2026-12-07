@@ -65,6 +65,7 @@ export function createScene() {
   let sonicFovActive = false;
   function applyCameraFov() {
     camera.aspect = window.innerWidth / window.innerHeight;
+    if (window.__rgCamActive) { camera.updateProjectionMatrix(); return; }   // la cámara de Malik fija su propio FOV
     const effAspect = Math.min(camera.aspect, 16 / 9);
     const baseFov = CAM_CFG.fov + (sonicFovActive ? 10 : 0);
     camera.fov = 2 * Math.atan(Math.tan(baseFov * DEG / 2) / effAspect) / DEG;

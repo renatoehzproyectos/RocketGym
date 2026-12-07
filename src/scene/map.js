@@ -20,11 +20,11 @@ export async function createMapLayer({ renderer, camera, onStatus }) {
     fit(); window.addEventListener('resize', fit);
     const pos = { x: 0, y: 0, z: 0 }, quat = { x: 0, y: 0, z: 0, w: 1 };
     return {
-      render() {
+      render(plane) {
         camera.updateMatrixWorld();
         pos.x = camera.position.x; pos.y = camera.position.y; pos.z = camera.position.z;
         quat.x = camera.quaternion.x; quat.y = camera.quaternion.y; quat.z = camera.quaternion.z; quat.w = camera.quaternion.w;
-        map.render(pos, quat, camera.fov, camera.aspect, camera.near, camera.far);
+        map.render(pos, quat, camera.fov, camera.aspect, camera.near, camera.far, plane);
       },
     };
   } catch (err) {

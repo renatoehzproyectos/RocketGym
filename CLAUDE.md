@@ -31,6 +31,12 @@ Sin pantalla (xvfb) Firefox no da WebGL. Pyodide/PeerJS/Google reales no son acc
 - `setCarPose` solo fija yaw (no pitch/roll) y `setBallState` no fija giro de la pelota: los puntos propios no guardan esos datos.
 - Añadir un botón al menú: `addMenuButton({slot})` (la pila usa `--stack-base` en customui.css).
 
+## Cámara (de Malik)
+`src/scene/camera-rig.js` usa la cámara de Malik (WASM recuperado en `public/map/camera/legacy-camera.js`, controlador `public/map/rg-camera.js`,
+colisión del estadio en `public/map/assets/arena/collision`). Ajustes persistentes (`rocketgym.camera.v1`) en la pestaña «Cámara» del engranaje.
+C = ball cam, clic central/R3 = vista trasera, stick derecho = swivel. `?malikcam=0` vuelve a la cámara anterior (`updateCameraLegacy`).
+El FOV lo fija el WASM (ya no hay +10° supersónico). `updateCamera` conserva la firma antigua (multiplayer.js).
+
 ## Contratos que no hay que romper
 - `window.RS` (game.js) es la API de los modos; sus modos esperan el evento `rs-ready`. Globals públicos: Bots, Recorder, Gym, RLAudio, NameTags, AirRollTrainer.
 - Orden de `frame()` en core/loop.js: controles → HOOKS.controls → setCarControls → ticks (containCar, HOOKS.tick, HOOKS.record) → snapshot → checkBall → render.

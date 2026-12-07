@@ -106,7 +106,7 @@ function lookQuatFromRS(ex, ey, ez, tx, ty, tz, outQuat) {
 }
 
 // Cada fotograma: dos candidatos (Player/Ball), transición temporal smoothstep, slerp por el camino corto.
-export function updateCamera(camera, carPos, fwd, upZ, ballPos, onGround, dt) {
+function updateCameraLegacy(camera, carPos, fwd, upZ, ballPos, onGround, dt) {
   dt = Math.min(Math.max(dt || 1 / 60, 0), 0.05);
   const isBall = cam.ballCam;
   if (!cam.ready) cam.blend = isBall ? 1 : 0;        // arrancar sin transición
@@ -144,4 +144,88 @@ export function updateCamera(camera, carPos, fwd, upZ, ballPos, onGround, dt) {
   camera.quaternion.copy(_cqOut);
   if (CAM_CFG.angle !== 0) camera.rotateX(-CAM_CFG.angle * DEG);
   cam.ready = true;
+}
+
+
+// =====================================================================================================
+// Cámara de Malik (Beckwith Park): cálculo original en WASM recuperado + colisión del estadio. Vive en public/map
+// (sin Vite) y se carga con initMalikCamera(). Si falla (o ?malikcam=0) se usa la cámara anterior (updateCameraLegacy).
+// =====================================================================================================
+const CAM_KEY = 'rocketgym.camera.v1';
+export const DEFAULT_CAMERA = { fov: 110, distance: 270, height: 100, angle: -5, stiffness: 0.4, swivelSpeed: 10,
+  transitionSpeed: 1.5, invertSwivel: true, shake: false, toggleBallCam: true, ballCam: true };
+export const cameraSettings = { ...DEFAULT_CAMERA };
+try { Object.assign(cameraSettings, JSON.parse(localStorage.getItem(CAM_KEY) || '{}')); } catch (_) {}
+for (const [k, [lo, hi]] of Object.entries({ fov: [60, 110], distance: [100, 400], height: [40, 200], angle: [-15, 0], stiffness: [0, 1], swivelSpeed: [1, 10], transitionSpeed: [0.1, 2] })) {
+  cameraSettings[k] = Math.min(hi, Math.max(lo, Number(cameraSettings[k]) || DEFAULT_CAMERA[k]));
+}
+export function saveCameraSettings() { try { localStorage.setItem(CAM_KEY, JSON.stringify(cameraSettings)); } catch (_) {} }
+export function restoreCameraDefaults() { Object.assign(cameraSettings, DEFAULT_CAMERA); saveCameraSettings(); resetMalikCamera(); }
+cam.ballCam = cameraSettings.ballCam;   // arranca como la cámara guardada
+
+let malik = null;
+export const cameraInput = { rear: false, lookX: 0, lookY: 0 };   // vista trasera + mirada libre (swivel)
+export async function initMalikCamera() {
+  if (query.get('malikcam') === '0') return false;
+  try {
+    const url = new URL('map/rg-camera.js', document.baseURI).href;
+    const { createRGCamera } = await import(/* @vite-ignore */ url);
+    malik = await createRGCamera();
+    window.__rgCamActive = true;
+    return true;
+  } catch (err) { console.error('Cámara de Malik no disponible, uso la anterior:', err); malik = null; return false; }
+}
+export function resetMalikCamera() { if (malik) malik.reset(); }
+
+// Entrada de cámara: clic central = vista trasera; stick derecho = mirar alrededor; R3 = vista trasera.
+window.addEventListener('pointerdown', (e) => { if (e.button === 1) { cameraInput.rear = true; e.preventDefault(); } });
+window.addEventListener('pointerup', (e) => { if (e.button === 1) cameraInput.rear = false; });
+window.addEventListener('blur', () => { cameraInput.rear = false; });
+function readLook() {
+  let lx = 0, ly = 0, rear = false;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const p of pads) {
+    if (!p || !p.connected) continue;
+    const dz = 0.3, ax = p.axes[2] || 0, ay = p.axes[3] || 0;
+    if (Math.hypot(ax, ay) > dz) { lx = ax; ly = -ay; }
+    if (p.buttons[11] && p.buttons[11].pressed) rear = true;
+    break;
+  }
+  cameraInput.lookX = lx; cameraInput.lookY = ly; cameraInput.padRear = rear;
+}
+
+const _mp = { x: 0, y: 0, z: 0 }, _mq = new THREE.Quaternion(), _qY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const _in = { dt: 0, aspect: 1, ballCam: true, settings: cameraSettings, rear: false, lookX: 0, lookY: 0,
+  pos: [0, 0, 0], fwd: [0, 0, 0], right: [0, 0, 0], up: [0, 0, 0], vel: [0, 0, 0], ball: [0, 0, 0], onGround: false, supersonic: false, boosting: false };
+export let lastCameraPlane = null;
+
+/** Cámara de Malik: devuelve true si la aplicó. rot9 = [forward, right, up] (RocketSim). */
+export function updateMalikCamera(camera, carPos, rot9, carVel, ballPos, onGround, supersonic, boosting, dt) {
+  if (!malik) return false;
+  readLook();
+  _in.dt = dt; _in.aspect = camera.aspect; _in.ballCam = cam.ballCam;
+  _in.rear = cameraInput.rear || cameraInput.padRear; _in.lookX = cameraInput.lookX; _in.lookY = cameraInput.lookY;
+  for (let i = 0; i < 3; i++) { _in.pos[i] = carPos[i]; _in.fwd[i] = rot9[i]; _in.right[i] = rot9[3 + i]; _in.up[i] = rot9[6 + i]; _in.vel[i] = carVel[i]; _in.ball[i] = ballPos[i]; }
+  _in.onGround = onGround; _in.supersonic = supersonic; _in.boosting = boosting;
+  const o = malik.update(_in);
+  // Marco del mapa -> marco de RocketGym: giro de 180° en Y y escala x2 (ver public/map/rg-map.js).
+  camera.position.set(-o.x * 2, o.y * 2, -o.z * 2);
+  _mq.set(o.qx, o.qy, o.qz, o.qw); camera.quaternion.copy(_qY).multiply(_mq);
+  if (camera.fov !== o.fov) { camera.fov = o.fov; camera.updateProjectionMatrix(); }
+  lastCameraPlane = o.plane;
+  return true;
+}
+
+/** Misma firma que antes (la usa multiplayer.js): con la cámara de Malik activa deriva derecha/arriba de fwd y upZ. */
+const _f = [0, 0, 0], _rot = new Float32Array(9), _zero = [0, 0, 0];
+export function updateCamera(camera, carPos, fwd, upZ, ballPos, onGround, dt) {
+  if (!malik) return updateCameraLegacy(camera, carPos, fwd, upZ, ballPos, onGround, dt);
+  const fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1;
+  const fx = fwd[0] / fl, fy = fwd[1] / fl, fz = fwd[2] / fl, sgn = upZ < 0 ? -1 : 1;
+  // up = Z proyectado perpendicular a forward (sin alabeo), right = up x forward (ejes de RL, izquierdos)
+  let ux = -fz * fx, uy = -fz * fy, uz = 1 - fz * fz; const ul = Math.hypot(ux, uy, uz) || 1; ux = sgn * ux / ul; uy = sgn * uy / ul; uz = sgn * uz / ul;
+  _rot[0] = fx; _rot[1] = fy; _rot[2] = fz;
+  _rot[3] = uy * fz - uz * fy; _rot[4] = uz * fx - ux * fz; _rot[5] = ux * fy - uy * fx;
+  _rot[6] = ux; _rot[7] = uy; _rot[8] = uz;
+  return updateMalikCamera(camera, carPos, _rot, _zero, ballPos, onGround, false, false, dt);
 }

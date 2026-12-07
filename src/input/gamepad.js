@@ -1,6 +1,8 @@
 // Soporte de mando (PS4 DualShock 4 / mapeo estándar de Gamepad API) + menú de ajustes
 // estilo Rocket League dibujado con la estética ImGui de CustomUI.
 
+import { cameraSettings, saveCameraSettings, restoreCameraDefaults, resetMalikCamera, cam as camState } from '../scene/camera-rig.js';
+
 const PS4_BUTTONS = ['Cruz ✕', 'Círculo ○', 'Cuadrado □', 'Triángulo △', 'L1', 'R1', 'L2', 'R2',
   'Share', 'Options', 'L3', 'R3', 'D-Pad ↑', 'D-Pad ↓', 'D-Pad ←', 'D-Pad →', 'PS', 'Touchpad'];
 const btnName = (i) => (i < 0 ? '— sin asignar —' : PS4_BUTTONS[i] ?? `Botón ${i}`);
@@ -177,6 +179,17 @@ function sliderHTML([key, label, min, max, step]) {
       <span class="cui-val">${Number(v).toFixed(2)}</span>
     </div></div>`;
 }
+const CAM_SLIDERS = [['fov', 'FOV', 60, 110, 1], ['distance', 'Distancia', 100, 400, 10], ['height', 'Altura', 40, 200, 10], ['angle', 'Ángulo', -15, 0, 1],
+  ['stiffness', 'Rigidez', 0, 1, 0.05], ['swivelSpeed', 'Velocidad de swivel', 1, 10, 0.1], ['transitionSpeed', 'Velocidad de transición', 0.1, 2, 0.1]];
+const CAM_CHECKS = [['invertSwivel', 'Invertir cabeceo del swivel'], ['shake', 'Vibración de cámara con boost'], ['toggleBallCam', 'Alternar ball cam (si no, mantener C)'], ['ballCam', 'Iniciar con ball cam']];
+function camSliderHTML([key, label, min, max, step]) {
+  const v = cameraSettings[key], pct = ((v - min) / (max - min)) * 100;
+  return `<div class="cui-row"><label>${label}</label><div class="cui-slider" style="--p:${pct}%">
+    <input type="range" data-cam="${key}" min="${min}" max="${max}" step="${step}" value="${v}"><span class="cui-val">${Number(v).toFixed(step < 1 ? 2 : 0)}</span></div></div>`;
+}
+function camCheckHTML(key, label) {
+  return `<label class="cui-check"><input type="checkbox" data-cam="${key}" ${cameraSettings[key] ? 'checked' : ''}><span></span>${label}</label>`;
+}
 function checkHTML(key, label) {
   return `<label class="cui-check"><input type="checkbox" data-key="${key}" ${settings[key] ? 'checked' : ''}><span></span>${label}</label>`;
 }
@@ -190,6 +203,10 @@ function renderMenu() {
     h += SLIDERS.controls.map(sliderHTML).join('');
     h += checkHTML('invertPitch', 'Invertir eje de cabeceo (aéreo)');
     h += `<div class="cui-sep">Visualizador de entrada</div><canvas id="cui-vis" width="440" height="130"></canvas>`;
+  } else if (activeTab === 'camera') {
+    h += `<div class="cui-sep">Cámara (de Malik · Beckwith Park)</div>`;
+    h += CAM_SLIDERS.map(camSliderHTML).join('') + CAM_CHECKS.map(([k, l]) => camCheckHTML(k, l)).join('');
+    h += `<div class="cui-info">C = ball cam · clic central o R3 = vista trasera · stick derecho = mirar alrededor.</div>`;
   } else if (activeTab === 'bindings') {
     h += `<div class="cui-sep">Asignación de botones (PS4)</div>`;
     h += ACTIONS.map(([k, l]) => `<div class="cui-bind"><span>${l}</span>
@@ -247,17 +264,31 @@ export function initControllerUI() {
       <button class="cui-tab" data-tab="controls">Controles</button>
       <button class="cui-tab" data-tab="bindings">Asignación</button>
       <button class="cui-tab" data-tab="pad">Mando</button>
+      <button class="cui-tab" data-tab="camera">Cámara</button>
     </div>
     <div class="cui-body"></div></div>`;
   document.body.appendChild(root);
   body = root.querySelector('.cui-body');
 
   const gear = document.createElement('button');
-  gear.id = 'cui-gear'; gear.textContent = '⚙'; gear.title = 'Ajustes de mando';
+  gear.id = 'cui-gear'; gear.textContent = '⚙'; gear.title = 'Ajustes de mando y cámara';
   gear.addEventListener('click', () => toggleMenu());
   document.body.appendChild(gear);
 
   root.addEventListener('input', (e) => {
+    const ck = e.target.dataset.cam;
+    if (ck) {
+      if (e.target.type === 'checkbox') cameraSettings[ck] = e.target.checked;
+      else {
+        cameraSettings[ck] = parseFloat(e.target.value);
+        const sl = e.target.parentElement;
+        sl.style.setProperty('--p', ((cameraSettings[ck] - e.target.min) / (e.target.max - e.target.min)) * 100 + '%');
+        sl.querySelector('.cui-val').textContent = cameraSettings[ck].toFixed(e.target.step < 1 ? 2 : 0);
+      }
+      saveCameraSettings(); resetMalikCamera();
+      if (ck === 'ballCam') camState.ballCam = cameraSettings.ballCam;
+      return;
+    }
     const k = e.target.dataset.key; if (!k) return;
     if (e.target.type === 'checkbox') settings[k] = e.target.checked;
     else {
@@ -274,7 +305,7 @@ export function initControllerUI() {
     else if (t.dataset.close) toggleMenu(false);
     else if (t.dataset.bind) { rebinding = t.dataset.bind; renderMenu(); }
     else if (t.dataset.unbind) { settings.bindings[t.dataset.unbind] = -1; save(); renderMenu(); }
-    else if (t.dataset.reset) { settings = structuredClone(DEFAULTS); save(); renderMenu(); }
+    else if (t.dataset.reset) { if (activeTab === 'camera') restoreCameraDefaults(); else { settings = structuredClone(DEFAULTS); save(); } renderMenu(); }
     else if (t.dataset.test) rumble(1, 1, 400);
   });
   window.addEventListener('keydown', (e) => { if (e.code === 'Escape') toggleMenu(); });

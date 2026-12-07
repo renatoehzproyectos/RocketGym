@@ -13,6 +13,7 @@ import {updateNetTime} from './recovered-net.js';
 import {setDetailReflection,updateDetailTime} from './recovered-details.js';
 import {createQualityPresets} from './quality-presets.js';
 import {optimizeSceneUniforms} from './compact-uniforms.js';
+import {setCameraVisibility} from './camera-visibility.js';
 
 export async function createRGMap({canvas, pixelRatio = 0.6, onStatus = () => {}} = {}) {
   // Elementos que espera quality-presets (ocultos).
@@ -60,11 +61,12 @@ export async function createRGMap({canvas, pixelRatio = 0.6, onStatus = () => {}
     renderer, scene, camera,
     setSize(width, height) { w = width; h = height; renderer.setSize(width, height, false); },
     /** pos/quat de la cámara de RocketGym; fov vertical en grados. */
-    render(pos, quat, fov, aspect, near, far) {
+    render(pos, quat, fov, aspect, near, far, plane) {
       camera.position.set(-pos.x / 2, pos.y / 2, -pos.z / 2);
       q.set(quat.x, quat.y, quat.z, quat.w); camera.quaternion.copy(qY).multiply(q);
       camera.fov = fov; camera.aspect = aspect; camera.near = Math.max(0.05, near / 2); camera.far = 20000;
       camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+      setCameraVisibility(camera, plane || null);   // corte de vallas/pancartas del lado de la cámara (como en el juego de Malik)
       const t = (performance.now() - t0) / 1000;
       updateNetTime(t); updateDetailTime(t);
       toneMapper.render(scene, camera);
