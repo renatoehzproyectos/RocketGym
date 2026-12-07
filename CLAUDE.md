@@ -44,3 +44,11 @@ El FOV lo fija el WASM (ya no hay +10° supersónico). `updateCamera` conserva l
 - `gym_rules.js`/`gym_core.js` son UMD: se importan en el navegador y los tests los cargan con `require`. No añadas `"type":"module"` a package.json.
 - `public/webbots/gym_manifest.json` lo genera `tools/gym/build_manifest.py` (lo verifica `npm run check`).
 - Pyodide se carga desde CDN jsdelivr dentro de los workers (no vendorizado).
+
+## Efectos de Malik (boost, humo, dodge/supersonic trail)
+`src/scene/fx-layer.js` + `public/map/rg-fx.js` (three r180, canvas transparente z=2 sobre el juego, misma pose de cámara que el mapa).
+Módulos originales: `public/map/original-boost.js` (cono + estela + humo de escape al acelerar/retroceder) y `public/map/vehicle-effects.js`
+(dodge trail, supersonic trail, polvo de salto). Assets en `public/map/assets/original/{alpha-boost,vehicle-effects}`. `?fx=0` los apaga (vuelven los efectos propios).
+## Orientación (espejo)
+La cámara de Malik trabaja en el marco (x,z,y); RocketGym en (x,z,-y). El canvas del juego va con `scaleX(-1)` y la cámara del juego se refleja en Z
+(ver `updateMalikCamera`). Por eso steer/yaw ya NO se invierten en controls.js / gamepad.js. Nametags compensan con `window.__rgCanvasFlipped`.

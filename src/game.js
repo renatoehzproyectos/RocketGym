@@ -14,6 +14,7 @@ import { cam, updateCamera, initMalikCamera } from './scene/camera-rig.js';
 import { createScene } from './scene/setup.js';
 import { createTextures } from './scene/textures.js';
 import { createMapLayer } from './scene/map.js';
+import { createFxLayer } from './scene/fx-layer.js';
 import { createVehicles } from './scene/vehicles.js';
 import { createBoostFx } from './fx/boost.js';
 import { createSonicFx } from './fx/sonic.js';
@@ -77,6 +78,7 @@ export async function startGame() {
   // El mapa (Beckwith Park de Malik) reemplaza la cancha y el estadio originales.
   await initMalikCamera();   // cámara de Malik (WASM + colisión del estadio)
   const mapLayer = await createMapLayer({ renderer, camera, onStatus: (t) => loadingUI.set(loadingUI.loaded, t) });
+  const fxLayer = await createFxLayer({ renderer, camera, Module, carId });   // boost / dodge / supersonic / humo de Malik
   const vehicles = createVehicles({ Module, scene, hb, textures, carEnvMap });
   const { ball, carMesh, ballState0 } = vehicles;
 
@@ -110,5 +112,5 @@ export async function startGame() {
   };
   window.dispatchEvent(new Event('rs-ready'));
 
-  startLoop({ mapLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog, sim, hooks });
+  startLoop({ mapLayer, fxLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog, sim, hooks });
 }

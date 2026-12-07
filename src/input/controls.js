@@ -194,7 +194,7 @@ export function createControls({ cam, doResetBall }) {
   function readControls() {
     // Keyboard base
     let throttle = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
-    let steer = -((keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0));
+    let steer = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);   // + = derecha (la vista ya no está en espejo)
     let roll = (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
     let jump = keys.has('Space');
     let boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -206,7 +206,7 @@ export function createControls({ cam, doResetBall }) {
       const dead = 0.12;
       const jx = Math.abs(mobile.joyX) < dead ? 0 : mobile.joyX;
       const jy = Math.abs(mobile.joyY) < dead ? 0 : mobile.joyY;
-      steer = -jx;          // same sign convention as keyboard
+      steer = jx;           // derecha = +
       throttle = jy;
     }
     // Discrete accel/decel can reinforce or replace stick Y

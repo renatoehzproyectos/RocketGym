@@ -8,7 +8,7 @@ import { loadingUI } from '../ui/loading.js';
 
 export function startLoop(ctx) {
   const {
-    mapLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog,
+    mapLayer, fxLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog,
     sim: SIM, hooks: HOOKS,
   } = ctx;
   const { renderer, scene, camera } = view;
@@ -181,9 +181,11 @@ export function startLoop(ctx) {
       rsToThreeInto(carPosUU.x, carPosUU.y, carPosUU.z, cp3);
       carMesh.position.set(cp3.x, cp3.y, cp3.z);
       carMesh.quaternion.copy(carQuatPrev).slerp(carQuatCurr, alpha);
-      updateBoostFx(ctl.boost && (input.getInfBoost() || state.curr.boost > 0), dt);
+      const boostingNow = !!ctl.boost && (input.getInfBoost() || state.curr.boost > 0);
       const sonicOn = !!state.curr.isSupersonic;
-      updateSonicFx(sonicOn, dt);
+      // Con la capa de efectos de Malik activa, se apagan el boost y la estela supersónica propios (evita duplicados).
+      updateBoostFx(fxLayer ? false : boostingNow, dt);
+      updateSonicFx(fxLayer ? false : sonicOn, dt);
       if (sonicOn !== view.sonicFov) view.setSonicFov(sonicOn);
       updateShadows();
 
@@ -198,10 +200,11 @@ export function startLoop(ctx) {
       carVelBuf[0] = state.curr.carVel.x; carVelBuf[1] = state.curr.carVel.y; carVelBuf[2] = state.curr.carVel.z;
       ballPosBuf[0] = ballPosUU.x; ballPosBuf[1] = ballPosUU.y; ballPosBuf[2] = ballPosUU.z;
       carPosBuf[0] = carPosUU.x; carPosBuf[1] = carPosUU.y; carPosBuf[2] = carPosUU.z;
-      const boosting = !!ctl.boost && (input.getInfBoost() || state.curr.boost > 0);
+      const boosting = boostingNow;
       if (!updateMalikCamera(camera, carPosBuf, state.curr.carRot, carVelBuf, ballPosBuf, state.curr.isOnGround, !!state.curr.isSupersonic, boosting, dt)) {
         updateCamera(camera, carPosBuf, carFwdBuf, state.curr.carRot[8], ballPosBuf, state.curr.isOnGround, dt);
       }
+      if (fxLayer) fxLayer.update({ dt, ticks, carPos: carPosBuf, rot9: state.curr.carRot, carVel: carVelBuf, state, ctl, boosting });
     }
     if (DBG_CAM === 'top') { camera.position.set(0, 330, 0.001); camera.up.set(0, 0, -1); camera.lookAt(0, 0, 0); camera.up.set(0, 1, 0); }
     else if (DBG_CAM === 'ball') { camera.position.set(ball.position.x + 1.2, ball.position.y + 1.2, ball.position.z + 5.5); camera.lookAt(ball.position); }
@@ -226,6 +229,7 @@ export function startLoop(ctx) {
     if (HOOKS.frame) HOOKS.frame(dt, state.curr);
     updateWorldFx(dt, now);
     if (mapLayer) mapLayer.render(lastCameraPlane);
+    if (fxLayer && !DBG_CAM) fxLayer.render();
     renderer.render(scene, camera);
     if (!window.__loaded) {
       window.__loaded = true;

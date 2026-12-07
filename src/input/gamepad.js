@@ -106,9 +106,9 @@ export function pollGamepad() {
     const aerX = Math.max(-1, Math.min(1, lx * settings.aerialSens));
     const aerY = Math.max(-1, Math.min(1, ly * settings.aerialSens));
     out.throttle = pressedVal(gp, b.throttle) - pressedVal(gp, b.reverse);
-    out.steer = -steerIn;
+    out.steer = steerIn;
     const freeRoll = isDown(gp, b.airroll);
-    out.yaw = freeRoll ? 0 : -aerX;
+    out.yaw = freeRoll ? 0 : aerX;
     out.roll = freeRoll ? aerX : 0;
     if (isDown(gp, b.airrollL)) out.roll = -1;
     if (isDown(gp, b.airrollR)) out.roll = 1;
