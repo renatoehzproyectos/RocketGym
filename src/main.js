@@ -26,6 +26,7 @@ import './modes/gym_core.js';
 import './modes/gym_ui.js';
 import './modes/rl_hud.js';
 import './modes/audio.js';
+if (new URLSearchParams(location.search).get('audiodev')) import('./modes/audio_dev.js');   // DEV-ONLY temporal: panel para asignar sonido=efecto (?audiodev=1)
 import './modes/airroll_core.js';
 import './modes/airroll_trainer.js';
 import './modes/mechanics_trainer.js';

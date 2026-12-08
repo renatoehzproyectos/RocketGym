@@ -20,17 +20,39 @@
   const raw = {}, buf = {};            // raw: ArrayBuffer descargado · buf: AudioBuffer decodificado
   const groups = {};                   // grupo -> [ids de variantes]
   let btn = null;
+  // DEV-ONLY (temporal): con ?audiodev=1 se carga audio_dev.js y se aplica el mapeo sonido=efecto guardado en localStorage. Se borra tras fijar los defaults.
+  const DEV = !!new URLSearchParams(location.search).get('audiodev') && new URLSearchParams(location.search).get('audiodev') !== '0';
+  const DEV_KEY = 'rl_audio_map_v1';
+  const defaults = {}, vols = {}, meta = {}, loops = {};   // defaults: grupo -> ids originales · vols: multiplicador por efecto · meta: id -> {file, src}
 
   // ---------------------------------------------------------------- carga
   const BUILD = ((document.querySelector('meta[name="build-id"]') || {}).content) || 'dev';   // lo reemplaza el workflow en cada deploy
   const fetching = fetch('audio/manifest.json?v=' + BUILD).then((r) => r.json()).then((m) => {
     const jobs = [];
     Object.keys(m).forEach((g) => {
-      groups[g] = m[g].variants.map((v) => v.id);
+      groups[g] = m[g].variants.map((v) => v.id); defaults[g] = groups[g].slice(); loops[g] = !!m[g].loop;
+      m[g].variants.forEach((v) => meta[v.id] = { file: v.file, src: v.src });
       m[g].variants.forEach((v) => jobs.push(fetch('audio/' + v.file + '?v=' + BUILD).then((r) => r.arrayBuffer()).then((ab) => { raw[v.id] = ab; })));
     });
+    groups.super_start = ['boost_start']; defaults.super_start = ['boost_start']; loops.super_start = false;   // slot propio (antes reutilizaba boost_start)
+    if (DEV) devLoad();
     return Promise.all(jobs);
   }).catch((e) => console.warn('[audio] no se pudo cargar audio/:', e));
+
+
+  // ---------------------------------------------------------------- DEV-ONLY: mapeo sonido=efecto (se elimina al fijar los defaults)
+  function devSave() {
+    const out = {}; Object.keys(groups).forEach((g) => { out[g] = { sounds: groups[g].slice(), volume: volOf(g) }; });
+    try { localStorage.setItem(DEV_KEY, JSON.stringify(out)); } catch (e) { /* sin storage */ }
+  }
+  function devApply(map) {
+    Object.keys(map || {}).forEach((g) => {
+      if (!groups[g] || !map[g]) return;
+      if (Array.isArray(map[g].sounds)) groups[g] = map[g].sounds.filter((id) => meta[id]);
+      if (typeof map[g].volume === 'number' && isFinite(map[g].volume)) vols[g] = clamp(map[g].volume, 0, 3);
+    });
+  }
+  function devLoad() { try { devApply(JSON.parse(localStorage.getItem(DEV_KEY) || '{}')); } catch (e) { console.warn('[audio] mapeo dev inválido', e); } }
 
   const decode = (ab) => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
   function decodeAll() {
@@ -73,18 +95,19 @@
   let active = 0;
   function pick(name) {
     const g = groups[name]; if (!g) return buf[name] ? name : null;      // acepta grupo o id de variante
+    if (!g.length) return null;
     if (g.length === 1) return g[0];
     let id, n = 0; do { id = g[(rnd() * g.length) | 0]; } while (id === last[name] && ++n < 6);
     last[name] = id; return id;
   }
   function play(name, o) {
     if (!ctx || ctx.state !== 'running') return null;
-    const id = pick(name); if (!id || !buf[id]) return null;
     o = o || {};
+    const id = o.raw ? (buf[name] ? name : null) : pick(name); if (!id || !buf[id]) return null;
     if (active > 28 && !o.force) return null;                               // tope de voces simultáneas
     const s = ctx.createBufferSource(), g = ctx.createGain();
     s.buffer = buf[id]; if (o.rate) s.playbackRate.value = o.rate;
-    g.gain.value = o.gain == null ? 1 : o.gain;
+    g.gain.value = (o.gain == null ? 1 : o.gain) * (o.raw ? 1 : volOf(name));
     let node = g;
     if (o.pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); g.connect(p); node = p; }
     s.connect(g); node.connect(buses[o.bus || 'sfx']);
@@ -97,10 +120,13 @@
     const s = ctx.createBufferSource(), g = ctx.createGain();
     s.buffer = buf[id]; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(buses[name.indexOf('crowd') === 0 ? 'crowd' : 'sfx']);
     s.start(0, startAt == null ? rnd() * buf[id].duration : startAt);
-    return { s, g, gain: 0, rate: 1 };
+    return { s, g, gain: 0, rate: 1, name };
   }
+  function volOf(name) { const v = vols[name]; return v == null ? 1 : v; }
+  function loopReady(name) { const id = groups[name] && groups[name][0]; return !!(id && buf[id]); }
   function setLoop(l, gain, rate) {
     if (!l) return;
+    gain *= volOf(l.name);
     if (Math.abs(gain - l.gain) > 0.004) { l.gain = gain; l.g.gain.setTargetAtTime(gain, ctx.currentTime, 0.06); }
     if (rate != null && Math.abs(rate - l.rate) > 0.004) { l.rate = rate; l.s.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.1); }
   }
@@ -161,18 +187,45 @@
   let eng = null, boostL = null, windL = null, superL = null, rollL = null, skidL = null, skidH = null, crowd = null;
   let prevJump = false, prevGround = true, prevVz = 0, airUsed = false, prevBoosting = false, lastLand = 0, prevSuper = false;
   let pbv = null, lastBounce = 0, duck = 1, excite = 0;
+
+  // ---------------------------------------------------------------- DEV-ONLY: API para audio_dev.js
+  function resetLoops() {
+    [].concat(eng || [], [boostL, windL, superL, rollL, skidL, skidH], crowd || []).forEach((l) => { if (l) { try { l.s.stop(); l.s.disconnect(); l.g.disconnect(); } catch (e) { /* ya parado */ } } });
+    eng = boostL = windL = superL = rollL = skidL = skidH = crowd = null;
+  }
+  if (DEV) api._dev = {
+    ready: () => fetching,
+    effects: () => Object.keys(groups).map((g) => ({ name: g, loop: !!loops[g], sounds: groups[g].slice(), defaults: defaults[g].slice(), volume: volOf(g) })),
+    sounds: () => Object.keys(meta).map((id) => ({ id, file: meta[id].file, src: meta[id].src })),
+    set(name, sounds, volume) {
+      if (!groups[name]) return;
+      if (sounds) groups[name] = sounds.filter((id) => meta[id]);
+      if (volume != null) vols[name] = clamp(volume, 0, 3);
+      if (loops[name]) resetLoops();
+      devSave();
+    },
+    reset(name) { if (!groups[name]) return; groups[name] = defaults[name].slice(); delete vols[name]; if (loops[name]) resetLoops(); devSave(); },
+    resetAll() { Object.keys(defaults).forEach((g) => { groups[g] = defaults[g].slice(); }); Object.keys(vols).forEach((g) => delete vols[g]); resetLoops(); devSave(); },
+    exportMap() { const out = {}; Object.keys(groups).forEach((g) => { out[g] = { sounds: groups[g].slice(), volume: volOf(g) }; }); return { version: 1, effects: out }; },
+    importMap(obj) { devApply(obj && obj.effects ? obj.effects : obj); resetLoops(); devSave(); },
+    preview(id) { return play(id, { raw: true, gain: 0.9, force: true, bus: 'ui' }); },
+    test(name) {
+      const bus = name.indexOf('crowd') === 0 ? 'crowd' : (name.indexOf('ui_') === 0 || name.indexOf('cd_') === 0 || name === 'overtime' || name === 'match_end') ? 'ui' : name === 'goal_stinger' ? 'music' : 'sfx';
+      return play(name, { gain: 0.9, force: true, bus });
+    },
+  };
   (function frame() {
     requestAnimationFrame(frame);
     if (!ctx || ctx.state !== 'running') return;
     const RS = window.RS; if (!RS || !RS.getState) return;
-    if (!eng && buf.engine_idle && buf.engine_mid && buf.engine_high) eng = [mkLoop('engine_idle'), mkLoop('engine_mid'), mkLoop('engine_high')];
+    if (!eng && loopReady('engine_idle') && loopReady('engine_mid') && loopReady('engine_high')) eng = [mkLoop('engine_idle'), mkLoop('engine_mid'), mkLoop('engine_high')];
     if (!boostL) boostL = mkLoop('boost_loop');
     if (!windL) windL = mkLoop('wind_loop');
     if (!superL) superL = mkLoop('supersonic_loop');
     if (!rollL) rollL = mkLoop('tire_roll');
     if (!skidL) skidL = mkLoop('skid_loop');
     if (!skidH) skidH = mkLoop('skid_hard');
-    if (!crowd) { const a = mkLoop('crowd_low'), b = mkLoop('crowd_mid'), c = mkLoop('crowd_high'); if (a && b && c) crowd = [a, b, c]; }
+    if (!crowd && loopReady('crowd_low') && loopReady('crowd_mid') && loopReady('crowd_high')) crowd = [mkLoop('crowd_low'), mkLoop('crowd_mid'), mkLoop('crowd_high')];
 
     const gym = window.__gym, phase = gym && gym.state ? gym.state.phase : null;
     const live = !document.getElementById('start-menu') && (!gym || phase === 'match' || phase === 'review');
@@ -203,7 +256,7 @@
     setLoop(windL, run ? Math.pow(sp, 1.6) * 0.55 * duck : 0, 0.8 + 0.5 * sp);
     const sup = run && (s.isSupersonic || speed > 2200);
     setLoop(superL, sup ? 0.3 * duck : 0, 0.9 + 0.2 * sp);
-    if (sup && !prevSuper) play('boost_start', { gain: 0.25, rate: 1.4 });                 // "entra" el supersónico
+    if (sup && !prevSuper) play('super_start', { gain: 0.25, rate: 1.4 });                 // "entra" el supersónico
     prevSuper = sup;
     setLoop(rollL, run && ground ? clamp(speed / 1400, 0, 1) * 0.5 * duck : 0, 0.7 + 0.6 * sp);
     const slide = run && c.handbrake && ground && speed > 350;
