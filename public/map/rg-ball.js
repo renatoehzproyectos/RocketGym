@@ -57,11 +57,24 @@ export async function createRGBall(scene, {renderer = null, captureTarget = null
   // Reflejos: la captura original de Malik; solo si sale negra se usa un cubemap procedural (cielo / horizonte / césped).
   const ballCube = {value: proceduralCube()};
   const forceProc = new URLSearchParams(location.search).get('ballenv') === 'proc';
-  if (forceProc || (renderer && captureTarget && captureLooksBlack(renderer, captureTarget))) {
-    const origCompile = material.onBeforeCompile;
-    material.onBeforeCompile = function (shader, r) { origCompile.call(this, shader, r); shader.uniforms.surface_t4 = ballCube; };
-    material.customProgramCacheKey = () => 'native-vehicle-surface-Ball-v1-rgenv';
-  }
+  const useProcCube = forceProc || (renderer && captureTarget && captureLooksBlack(renderer, captureTarget));
+  // "Half in net": el material original de Malik ya sabe oscurecer la parte de la pelota que pasó el plano de gol (GoalPlaneLocation/Normal en el
+  // buffer de constantes, en ejes RocketSim). Aquí se mueve ese plano a la línea de gol del arco más cercano y se hace temblar esa parte.
+  let cbRef = null;
+  const goalUni = {rgGoalSign: {value: 0}, rgTime: {value: 0}, rgAmp: {value: 0}};
+  const origCompile = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, r) {
+    origCompile.call(this, shader, r);
+    cbRef = shader.uniforms.surfaceCB.value;
+    if (useProcCube) shader.uniforms.surface_t4 = ballCube;
+    Object.assign(shader.uniforms, goalUni);
+    shader.vertexShader = 'uniform float rgGoalSign, rgTime, rgAmp;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+       vec3 rgW=(modelMatrix*vec4(position,1.)).xyz;
+       float rgIn=step(5120.,rgGoalSign*rgW.z*100.)*abs(rgGoalSign);
+       transformed+=rgIn*rgAmp*vec3(sin(rgTime*97.+position.y*3.1),sin(rgTime*83.+position.z*2.7),sin(rgTime*71.+position.x*3.9));`);
+  };
+  material.customProgramCacheKey = () => 'native-vehicle-surface-Ball-v1-rggoal';
   // Fuerza la subida de uniformes en cada frame (el parpadeo de la luz depende del tiempo).
   const origBefore = material.onBeforeRender;
   material.onBeforeRender = function (...a) { origBefore.apply(this, a); this.uniformsNeedUpdate = true; };
@@ -81,6 +94,13 @@ export async function createRGBall(scene, {renderer = null, captureTarget = null
     /** pos: uu en ejes RocketSim; q: orientación de RocketGym (marco three.js); se pasa al marco del mapa (reflejo en Z). */
     set(pos, q, visible) {
       root.visible = visible;
+      const GOAL_Y = 5120, inMouth = Math.abs(pos.x) < 893 + 95 && pos.z < 643 + 95;
+      const sign = inMouth && Math.abs(pos.y) > GOAL_Y - 100 ? Math.sign(pos.y) : 0;
+      if (cbRef) {
+        if (sign) { cbRef[58].set(0, sign * GOAL_Y, 0, 1); cbRef[59].set(0, -sign, 0, 1); }
+        else { cbRef[58].set(0, 0, -1024, 1); cbRef[59].set(0, 0, 1, 1); }
+      }
+      goalUni.rgGoalSign.value = sign; goalUni.rgTime.value = performance.now() / 1000; goalUni.rgAmp.value = sign ? radius * 0.035 : 0;
       ball.position.set(pos.x, pos.z, pos.y);
       ball.quaternion.set(-q.x, -q.y, q.z, q.w);
     },
