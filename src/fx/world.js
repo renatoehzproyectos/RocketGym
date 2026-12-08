@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { UU_TO_M } from '../config.js';
 
-export function createWorldFx({ scene, ball, carMesh, boostFx }) {
+export function createWorldFx({ scene, ball, carMesh, boostFx, ballOccluderRadius = 0 }) {
   // ===== RL fidelity: pads de boost (34, layout oficial), llama de boost, explosión de gol =====
   const addTex = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 128; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; };
   const glowT = addTex(g => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.35, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
@@ -24,6 +24,13 @@ export function createWorldFx({ scene, ball, carMesh, boostFx }) {
     const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   })();
   const BIG_RESPAWN = 10, SMALL_RESPAWN = 4;
+  // La pelota se dibuja en el canvas del mapa (debajo del canvas del juego), así que el orbe/glow de los pads se veían a través de ella.
+  // Esfera invisible que solo escribe profundidad en el canvas del juego: tapa lo que queda detrás de la pelota (pads, auto, sombras).
+  let ballOcc = null;
+  if (ballOccluderRadius > 0) {
+    ballOcc = new THREE.Mesh(new THREE.SphereGeometry(ballOccluderRadius, 24, 16), new THREE.MeshBasicMaterial({ colorWrite: false }));
+    ballOcc.renderOrder = -10; ballOcc.frustumCulled = false; scene.add(ballOcc);
+  }
   const PADS = [];
   function addPad(x, y, big) {
     const R = (big ? 150 : 92) * UU_TO_M, col = big ? 0xff7a14 : 0xffb43a;
@@ -60,6 +67,7 @@ export function createWorldFx({ scene, ball, carMesh, boostFx }) {
     const f = document.getElementById('rl-flash'); if (f) { f.style.setProperty('--fc', blue ? '42,139,255' : '255,138,31'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
   }
   function updateWorldFx(dt, now) {
+    if (ballOcc) { ballOcc.position.copy(ball.position); ballOcc.visible = ball.visible; }
     const t = now / 1000, cars = [carMesh, window.RS && window.RS.carMesh2].filter(Boolean);
     lavaT.offset.x = (t * 0.035) % 1; lavaT.offset.y = Math.sin(t * 0.4) * 0.03;
     for (const p of PADS) {
