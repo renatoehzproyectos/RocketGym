@@ -73,6 +73,7 @@ export async function createRGCamera() {
     out.floorLift = keepCameraAboveGround(camera, aim);
     camera.lookAt(aim); camera.updateMatrixWorld(true);
     out.plane = boundary.exteriorPlane(anchor, camera.position);
+    (globalThis.__rgChaseAnchor ||= [0, 0, 0]); globalThis.__rgChaseAnchor[0] = anchor.x; globalThis.__rgChaseAnchor[1] = anchor.y; globalThis.__rgChaseAnchor[2] = anchor.z;
     out.x = camera.position.x; out.y = camera.position.y; out.z = camera.position.z;
     out.qx = camera.quaternion.x; out.qy = camera.quaternion.y; out.qz = camera.quaternion.z; out.qw = camera.quaternion.w;
     out.fov = camera.fov;
