@@ -31,6 +31,10 @@ export function createWorldFx({ scene, ball, carMesh, boostFx, ballOccluderRadiu
     ballOcc = new THREE.Mesh(new THREE.SphereGeometry(ballOccluderRadius, 24, 16), new THREE.MeshBasicMaterial({ colorWrite: false }));
     ballOcc.renderOrder = -10; ballOcc.frustumCulled = false; scene.add(ballOcc);
   }
+  // Audio de pads: RLAudio.pad(grande, distUU a tu auto; 0 = lo tomaste tú) y RLAudio.padBack al reaparecer un pad grande cerca.
+  const distToMe = (p) => { const dx = carMesh.position.x - p.g.position.x, dz = carMesh.position.z - p.g.position.z; return Math.hypot(dx, dz) / UU_TO_M; };
+  const padSound = (p, c) => { if (window.RLAudio) window.RLAudio.pad(p.big, c === carMesh ? 0 : Math.max(1, distToMe(p))); };
+  const padBackSound = (p) => { if (window.RLAudio) window.RLAudio.padBack(p.big, distToMe(p)); };
   const PADS = [];
   function addPad(x, y, big) {
     const R = (big ? 150 : 92) * UU_TO_M, col = big ? 0xff7a14 : 0xffb43a;
@@ -73,9 +77,9 @@ export function createWorldFx({ scene, ball, carMesh, boostFx, ballOccluderRadiu
     for (const p of PADS) {
       if (p.t > 0) { p.t -= dt; if (p.t <= 0) p.t = 0; }
       else for (const c of cars) { const dx = c.position.x - p.g.position.x, dz = c.position.z - p.g.position.z;
-        if (c.position.y < 3.3 && dx * dx + dz * dz < p.R * p.R) { p.t = p.big ? BIG_RESPAWN : SMALL_RESPAWN; break; } }
+        if (c.position.y < 3.3 && dx * dx + dz * dz < p.R * p.R) { p.t = p.big ? BIG_RESPAWN : SMALL_RESPAWN; padSound(p, c); break; } }
       const on = p.t === 0, k = on ? 1 : 0.12, fade = Math.min(dt * 10, 1);
-      if (on && !p.wasOn) p.pop = 1;                                  // acaba de reaparecer: destello + orbe que "salta"
+      if (on && !p.wasOn) { p.pop = 1; padBackSound(p); }                                  // acaba de reaparecer: destello + orbe que "salta"
       p.wasOn = on; if (p.pop > 0) p.pop = Math.max(0, p.pop - dt * 2.2);
       p.gl.material.opacity += ((0.4 + Math.sin(t * 2 + p.ph) * 0.06) * k - p.gl.material.opacity) * fade;
       if (p.orb) {
