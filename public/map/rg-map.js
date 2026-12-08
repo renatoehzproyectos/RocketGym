@@ -56,7 +56,7 @@ export async function createRGMap({canvas, pixelRatio = 0.6, onStatus = () => {}
 
   // Pelota de Malik (se agrega al final para no pasar por el optimizador de uniformes ni las simplificaciones de calidad).
   let ball = null;
-  try { ball = await createRGBall(scene); } catch (err) { console.error('Pelota de Malik no disponible, uso la anterior:', err); }
+  try { { const cap = await grassCaptureReady; ball = await createRGBall(scene, {renderer, captureTarget: cap.target}); } } catch (err) { console.error('Pelota de Malik no disponible, uso la anterior:', err); }
 
   const t0 = performance.now();
   const qY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
