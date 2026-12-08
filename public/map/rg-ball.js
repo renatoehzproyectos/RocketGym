@@ -54,10 +54,14 @@ export async function createRGBall(scene, {renderer = null, captureTarget = null
     createRecoveredVehicle('Ball'),
   ]);
   const useStd = new URLSearchParams(location.search).get('ballmat') === 'std';
-  const ballCube = {value: proceduralCube()};   // la captura del césped casi no contiene cielo: la pelota quedaba negra
-  const origCompile = material.onBeforeCompile;
-  material.onBeforeCompile = function (shader, r) { origCompile.call(this, shader, r); shader.uniforms.surface_t4 = ballCube; };
-  material.customProgramCacheKey = () => 'native-vehicle-surface-Ball-v1-rgenv';
+  // Reflejos: la captura original de Malik; solo si sale negra se usa un cubemap procedural (cielo / horizonte / césped).
+  const ballCube = {value: proceduralCube()};
+  const forceProc = new URLSearchParams(location.search).get('ballenv') === 'proc';
+  if (forceProc || (renderer && captureTarget && captureLooksBlack(renderer, captureTarget))) {
+    const origCompile = material.onBeforeCompile;
+    material.onBeforeCompile = function (shader, r) { origCompile.call(this, shader, r); shader.uniforms.surface_t4 = ballCube; };
+    material.customProgramCacheKey = () => 'native-vehicle-surface-Ball-v1-rgenv';
+  }
   // Fuerza la subida de uniformes en cada frame (el parpadeo de la luz depende del tiempo).
   const origBefore = material.onBeforeRender;
   material.onBeforeRender = function (...a) { origBefore.apply(this, a); this.uniformsNeedUpdate = true; };

@@ -29,7 +29,7 @@ export function startLoop(ctx) {
   const carQuatPrev = new THREE.Quaternion();
   const carQuatCurr = new THREE.Quaternion();
   const ballPosUU = { x: 0, y: 0, z: 0 };
-  let fixTick = 0;
+  let fixTick = 0, hideTick = 0;
   const _mapBall = { x: 0, y: 0, z: 0 };
   const carPosUU = { x: 0, y: 0, z: 0 };
   const bp3 = { x: 0, y: 0, z: 0 };
@@ -233,6 +233,8 @@ export function startLoop(ctx) {
     updateWorldFx(dt, now);
     if ((fixTick++ % 90) === 0) fixAdditiveBlending(view.scene);   // FX creados tarde (chispas, halos) también
     if (mapLayer && mapLayer.hasBall) {
+      // La malla de RocketGym puede recibir hijos tarde o recrearse: se vuelve a ocultar (capa 1) periódicamente.
+      if ((hideTick++ % 30) === 0) ball.traverse((o) => { if (o.layers.mask !== 2) o.layers.set(1); });
       // desde la malla (sirve también para el visitante en multijugador): three.js (x, y, z) m -> RocketSim (x, -z, y) uu
       _mapBall.x = ball.position.x / UU_TO_M; _mapBall.y = -ball.position.z / UU_TO_M; _mapBall.z = ball.position.y / UU_TO_M;
       mapLayer.setBall(_mapBall, ball.quaternion, ball.visible);
