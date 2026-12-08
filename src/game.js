@@ -22,7 +22,6 @@ import { createWorldFx } from './fx/world.js';
 import { createShadows } from './fx/shadows.js';
 import { createSparks } from './fx/sparks.js';
 import { createControls } from './input/controls.js';
-import { createDebugLog } from './ui/debug-log.js';
 import { LOADING_ASSETS, TOTAL_BYTES, loadingUI, fetchWithProgress } from './ui/loading.js';
 
 const WASM_BYTES = 841316;   // para la barra de progreso (la física pesa ~0.8 MB)
@@ -37,7 +36,6 @@ export async function startGame() {
     Module = await RocketSimModule({ locateFile: () => wasmUrl });
     loadingUI.set(WASM_BYTES, 'Física lista');
   } catch (err) {
-    document.getElementById('stats').textContent = 'Error cargando el módulo WASM: ' + err;
     console.error(err);
     if (loadingUI.status) loadingUI.status.textContent = 'Error: ' + err.message;
     return;
@@ -98,9 +96,8 @@ export async function startGame() {
   const containment = createContainment({ Module, carId, state });
   const match = createMatchFlow({ Module, carId, sim, hooks, state, goalExplode: world.goalExplode });
   const input = createControls({ cam, doResetBall });
-  const debugLog = createDebugLog();
 
-  // ---- API pública para los modos (multijugador, bots, gimnasio, air roll, audio...) ----
+  // ---- API pública para los modos (multijugador, bots, gimnasio, air roll...) ----
   window.RS = {
     THREE, scene, camera, renderer, Module, carId, ctl: input.ctl, keys: input.keys, cam, hb, carMesh, ball,
     UU_TO_M, TICK_TIME, rsToThreeInto, rsRotToThreeQuat, updateCamera, kickoff: match.kickoff, showToast: match.showToast,
@@ -114,5 +111,5 @@ export async function startGame() {
   };
   window.dispatchEvent(new Event('rs-ready'));
 
-  startLoop({ mapLayer, fxLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog, sim, hooks });
+  startLoop({ mapLayer, fxLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, sim, hooks });
 }

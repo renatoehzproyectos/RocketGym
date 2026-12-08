@@ -19,7 +19,7 @@ Sin pantalla (xvfb) Firefox no da WebGL. Pyodide/PeerJS/Google reales no son acc
 - `src/core/` coords, physics-state (snapshot prev/curr), containment, match (gol/saque), loop (orden por frame)
 - `src/scene/` setup, textures, vehicles, camera-rig · `src/fx/` boost, sonic, world, shadows, sparks
 - `src/input/` controls (teclado/táctil/mando), gamepad · `src/ui/` loading, debug-log, error-log, start-menu
-- `src/modes/` multiplayer, bots, recorder, nametags, audio, rl_hud, airroll_*, gym_rules/core/ui (IIFEs que se enganchan a `window.RS`)
+- `src/modes/` multiplayer, bots, recorder, nametags, rl_hud, airroll_*, gym_rules/core/ui (IIFEs que se enganchan a `window.RS`)
 - Entrenadores nuevos (patrón: `*_core.js` UMD puro y testeable + `*_trainer.js` UI): `mechanics_*` (Fast Aerial, Half Flip, Speed Flip) y `shots_*` (Shot Maps). Comparten `src/ui/trainer-kit.js` + `src/styles/trainer.css`. Guía de uso: `docs/TRAINERS.md`
 - `public/` assets, audio, webbots (workers + bots Python): se sirven tal cual · `tools/rlcoach` Python del análisis · `tests/` gym (node) y e2e
 
@@ -38,7 +38,7 @@ C = ball cam, clic central/R3 = vista trasera, stick derecho = swivel. `?malikca
 El FOV lo fija el WASM (ya no hay +10° supersónico). `updateCamera` conserva la firma antigua (multiplayer.js).
 
 ## Contratos que no hay que romper
-- `window.RS` (game.js) es la API de los modos; sus modos esperan el evento `rs-ready`. Globals públicos: Bots, Recorder, Gym, RLAudio, NameTags, AirRollTrainer.
+- `window.RS` (game.js) es la API de los modos; sus modos esperan el evento `rs-ready`. Globals públicos: Bots, Recorder, Gym, NameTags, AirRollTrainer.
 - Orden de `frame()` en core/loop.js: controles → HOOKS.controls → setCarControls → ticks (containCar, HOOKS.tick, HOOKS.record) → snapshot → checkBall → render.
 - Sin asignar memoria por frame en loop/fx (buffers reutilizados). Coordenadas: RocketSim Z-arriba en UU; three.js Y-arriba en metros (`core/coords.js`).
 - `gym_rules.js`/`gym_core.js` son UMD: se importan en el navegador y los tests los cargan con `require`. No añadas `"type":"module"` a package.json.

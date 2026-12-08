@@ -185,7 +185,6 @@ export function createSparks({ Module, scene, hb, ballState0, state }) {
       const hx = bx - dx * t * 0.6, hy = by - dy * t * 0.6, hz = bz - dz * t * 0.6;
       const intensity = Math.min(1, 0.12 + dBall / 3200);   // toque suave ≈ 0.2 · tiro fuerte ≈ 1
       spawnSpark(hx, hy, hz, intensity);
-      if (window.RLAudio) window.RLAudio.hit(intensity, 'ball');
       hitCooldown = 0.3;
     }
 
@@ -211,7 +210,6 @@ export function createSparks({ Module, scene, hb, ballState0, state }) {
         if ((intoX || intoY) || (prevInto && speedInto > 1200)) {
           const intensity = Math.min(0.7, speedInto / 4000);
           spawnSpark(wx, wy, wz + 40, intensity);
-          if (window.RLAudio) window.RLAudio.hit(intensity, 'wall');
           hitCooldown = 0.4;
         }
       }

@@ -36,7 +36,7 @@ export function createMatchFlow({ Module, carId, sim: SIM, hooks: HOOKS, state, 
     const v = state.curr.ballVel, speed = Math.hypot(v.x, v.y, v.z);
     const full = inMouth && ay > 5120 + r;
     if (inMouth && ay > 5035 && speed < 150) stuckT += dt; else stuckT = 0;
-    if (full || stuckT > 1.2) { stuckT = 0; showToast('¡GOL!', 1.6); goalTimer = 1.6; goalExplode(b.y > 0); if (window.RLAudio) window.RLAudio.goal(); }
+    if (full || stuckT > 1.2) { stuckT = 0; showToast('¡GOL!', 1.6); goalTimer = 1.6; goalExplode(b.y > 0); }
     else if (inMouth && ay > 5035) { /* half in net: sigue el juego */ }
     else if (ay > 5120 + r) { showToast('Pelota fuera: nuevo saque', 1.2); kickoff();
     } else if (Math.abs(b.x) > 4400 || b.z > 2400 || b.z < -150) {

@@ -80,8 +80,6 @@
       else if (act === 'speed') core.act('speed', { value: +val });
       else core.act(act);
     });
-    let lastSnd = null;   // un sonido por resultado/evaluación (render se llama varias veces)
-    const snd = (key, name) => { if (key && key !== lastSnd) { lastSnd = key; if (window.RLAudio) window.RLAudio.ui(name); } };
     const btn = (label, act, cls, extra) => '<button class="' + (cls || '') + '" data-act="' + act + '" ' + (extra || '') + '><span>' + label + '</span></button>';
 
     function hudHtml(h) {
@@ -107,7 +105,6 @@
         const r = v.result;
         if (!r) { show('<h2>Match over</h2><p class="bad">' + esc(ERR[v.error] || v.error || '') + '</p><div class="row">' + btn('PLAY AGAIN', 'next_match') + btn('MENU', 'menu', 'alt') + '</div>'); return; }
         const win = r.outcome !== 'lost';
-        snd(r, win ? 'good' : 'bad');
         show('<h2 class="' + (win ? 'good' : 'bad') + '">' + (win ? 'VICTORY' : 'DEFEAT') + ' ' + r.score[0] + '–' + r.score[1] + '</h2>' +
           '<p><span class="tag">' + END[r.result.reason] + '</span>vs ' + esc(r.bot) + '</p>' +
           '<p>' + (r.outcome === 'advance' ? 'Convincing win. Next opponent: <b>' + esc(r.unlocked) + '</b>.' : 'Close one. Same opponent next, win by 2+ to move up.') + '</p>' +
@@ -132,7 +129,7 @@
           body += '<p class="busy">Checking whether the mistake is fixed…</p>';
         } else if (r.mode === 'result') {
           const ev = r.evaluation, fixed = ev && ev.corrected;
-          if (ev) snd(ev, fixed ? 'good' : 'bad');
+          
           body += '<p class="' + (fixed ? 'good' : 'bad') + '"><b>' + (fixed ? 'Mistake corrected ✓' : 'Not yet') + '</b>' + (fixed ? '' : ': ' + (ev.reasons || []).map((x) => REASON[x] || x).join(', ')) + '</p>' +
             '<div class="row">' + (fixed ? btn('NEXT MISTAKE', 'next') : btn('TRY AGAIN', 'retry') + (r.demo.available ? btn('WATCH BOT', 'demo', 'alt') : '') + btn('SKIP', 'skip', 'alt')) + '</div>';
         }
@@ -144,7 +141,7 @@
           '<div class="row">' + btn('REMATCH', 'rematch') + btn('MENU', 'menu', 'alt') + '</div>');
       }
     }
-    return { render, hud: (h) => { if (h && core.state.phase === 'match') top.innerHTML = hudHtml(h); }, countdown: (n) => { if (window.RLAudio) window.RLAudio.countdown(n); cd.className = 'cd'; cd.textContent = n > 0 ? n : (n === 0 ? 'GO!' : ''); if (n >= 0) { void cd.offsetWidth; cd.classList.add('pop'); if (n === 0) cd.classList.add('go'); } } };
+    return { render, hud: (h) => { if (h && core.state.phase === 'match') top.innerHTML = hudHtml(h); }, countdown: (n) => { cd.className = 'cd'; cd.textContent = n > 0 ? n : (n === 0 ? 'GO!' : ''); if (n >= 0) { void cd.offsetWidth; cd.classList.add('pop'); if (n === 0) cd.classList.add('go'); } } };
   }
 
   // ---------------------------------------------------------------- cableado

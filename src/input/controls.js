@@ -7,27 +7,16 @@ import { cameraSettings } from '../scene/camera-rig.js';
 export function createControls({ cam, doResetBall }) {
   // ---------- controles (teclado + mobile UI) ----------
   const keys = new Set();
-  // Modo boost infinito: ?infboost=0/1 en la URL, tecla B, o el botón del HUD. Se recuerda entre visitas.
+  // Modo boost infinito: ?infboost=0/1 en la URL, tecla B, o el menú de ajustes (⚙ → Controles). Se recuerda entre visitas.
   let infBoost = (() => {
     const q = query.get('infboost');
     if (q !== null) return q !== '0';
     try { return localStorage.getItem('infboost') !== '0'; } catch (_) { return true; }
   })();
-  const infBtn = document.createElement('button');
-  infBtn.id = 'infBoostBtn';
-  infBtn.style.cssText = 'margin-left:6px';
-  const refreshInfBtn = () => { infBtn.textContent = 'Boost ∞: ' + (infBoost ? 'ON' : 'OFF'); };
-  const toggleInfBoost = () => {
-    infBoost = !infBoost; refreshInfBoost();
-  };
-  function refreshInfBoost() {
-    refreshInfBtn();
-    try { localStorage.setItem('infboost', infBoost ? '1' : '0'); } catch (_) {}
-  }
-  refreshInfBtn();
-  infBtn.addEventListener('click', toggleInfBoost);
-  const copyBtnEl = document.getElementById('copyLogBtn');
-  if (copyBtnEl) copyBtnEl.insertAdjacentElement('afterend', infBtn);
+  const toggleInfBoost = () => { infBoost = !infBoost; saveInfBoost(); };
+  function saveInfBoost() { try { localStorage.setItem('infboost', infBoost ? '1' : '0'); } catch (_) {} }
+  // El interruptor vive en el menú de ajustes (gamepad.js lo lee/escribe por aquí).
+  window.RGInfBoost = { get: () => infBoost, set: (v) => { infBoost = !!v; saveInfBoost(); } };
 
   window.addEventListener('keydown', e => {
     keys.add(e.code);
@@ -250,6 +239,6 @@ export function createControls({ cam, doResetBall }) {
   return {
     ctl, keys, readControls,
     getInfBoost: () => infBoost,
-    setInfBoost: (v) => { infBoost = !!v; refreshInfBoost(); },
+    setInfBoost: (v) => { infBoost = !!v; saveInfBoost(); },
   };
 }

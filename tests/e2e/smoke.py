@@ -72,7 +72,7 @@ def main():
         s0 = d.execute_script('return window.RS && window.RS.getState() && {x:RS.getState().carPos.x,y:RS.getState().carPos.y,b:RS.getState().boost}')
         if not s0: failures.append('window.RS no existe (rs-ready no se disparó)')
         # Los modos se enganchan por globals: si falta alguno, su módulo falló al cargar
-        missing = d.execute_script("return ['Bots','Recorder','Gym','GymCore','GymRules','AirRollTrainer','RLAudio','NameTags'].filter(function(k){return !window[k]})")
+        missing = d.execute_script("return ['Bots','Recorder','Gym','GymCore','GymRules','AirRollTrainer','NameTags'].filter(function(k){return !window[k]})")
         if missing: failures.append('modos sin cargar: ' + ', '.join(missing))
         # Controles de teclado: acelerar 2.5 s con boost
         body = d.find_element('tag name', 'body')
@@ -87,9 +87,8 @@ def main():
         # llvmpipe renderiza a ~6 fps: se exige movimiento real y velocidad, no una distancia grande
         if moved < 50 or (s1 and s1['v'] < 300): failures.append('el auto no avanzó con W (movió %.0f uu)' % moved)
 
-        # El bucle sigue vivo: el contador de frames del log crece
-        stats = d.execute_script("return document.getElementById('stats').textContent")
-        print('stats:', stats[:140])
+        # El bucle sigue vivo (el panel de stats se eliminó)
+        print('loaded:', d.execute_script("return !!window.__loaded"))
 
         # ---- entrenadores: abrir, correr un intento completo con entradas inyectadas y leer el resultado
         def wait(js, secs, label):

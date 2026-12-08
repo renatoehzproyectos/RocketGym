@@ -9,7 +9,7 @@ import { loadingUI } from '../ui/loading.js';
 
 export function startLoop(ctx) {
   const {
-    mapLayer, fxLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match, debugLog,
+    mapLayer, fxLayer, Module, carId, view, state, input, vehicles, boost, sonic, world, shadows, sparks, containment, match,
     sim: SIM, hooks: HOOKS,
   } = ctx;
   const { renderer, scene, camera } = view;
@@ -47,8 +47,6 @@ export function startLoop(ctx) {
 
   let acc = 0;
   let last = performance.now();
-  const statsEl = document.getElementById('stats');
-  let hudCounter = 0;
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -167,14 +165,6 @@ export function startLoop(ctx) {
       ballVisQuat.normalize();
     }
 
-    // Log: solo escribe números en un Float64Array ya reservado, cero asignación. Va AQUÍ
-    // (no antes) porque necesita carPosUU, que recién se calculó arriba -- comparar "raw"
-    // (posición cruda del último tick de física) contra "render" (la ya interpolada, lo que
-    // realmente se dibuja) es lo que permite distinguir un glitch de física real de uno que
-    // solo vive en la interpolación/render.
-    debugLog.push(now, dtMs, stepMs, ticks, acc,
-      Math.hypot(state.curr.carVel.x, state.curr.carVel.y, state.curr.carVel.z), state.curr.carPos, carPosUU, flipped);
-
     // Visitante: meshes/cámara los pinta multiplayer.js desde el estado de red (HOOKS.frame).
     if (!mpDraw) {
       rsToThreeInto(ballPosUU.x, ballPosUU.y, ballPosUU.z, bp3);
@@ -216,18 +206,6 @@ export function startLoop(ctx) {
     else if (DBG_CAM === 'carside') { camera.position.set(carMesh.position.x + 9, carMesh.position.y + 2.2, carMesh.position.z + 1.5); camera.lookAt(carMesh.position.x, carMesh.position.y + 0.8, carMesh.position.z + 2.5); }
     else if (DBG_CAM === 'side') { camera.position.set(260, 40, 0); camera.lookAt(0, 40, 0); }
     else if (DBG_CAM === 'corner') { camera.position.set(75, 12, -102); camera.lookAt(60, 8, -90); }
-
-    // El HUD de texto solo se actualiza ~10 veces/seg (no cada frame) para no forzar al
-    // navegador a tocar el DOM 60 veces por segundo sin necesidad.
-    hudCounter++;
-    if (hudCounter >= 15) {
-      hudCounter = 0;
-      const apiMode = state.hasPtr ? 'ptr' : 'legacy';
-      statsEl.textContent =
-        `boost: ${input.getInfBoost() ? '∞' : state.curr.boost.toFixed(0)}  onGround: ${state.curr.isOnGround}  ` +
-        `supersonic: ${state.curr.isSupersonic}  cam: ${cam.ballCam ? 'ball' : 'chase'} | ` +
-        `api:${apiMode} | frames: ${Math.min(debugLog.count, debugLog.capacity)}/${debugLog.count}`;
-    }
 
     if (HOOKS.frame) HOOKS.frame(dt, state.curr);
     updateWorldFx(dt, now);

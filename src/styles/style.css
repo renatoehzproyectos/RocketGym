@@ -35,25 +35,6 @@ html, body {
   pointer-events: auto;
 }
 
-#stats {
-  margin-top: 4px;
-  opacity: .8;
-}
-
-#copyLogBtn {
-  margin-top: 6px;
-  padding: 6px 10px;
-  font-size: 12px;
-  border-radius: 6px;
-  border: 1px solid #456;
-  background: #17202b;
-  color: #cde;
-}
-
-#copyLogBtn:active {
-  background: #234;
-}
-
 /* ---------- Mobile controls ---------- */
 #mobile-controls {
   display: none; /* shown only on touch / coarse pointer */

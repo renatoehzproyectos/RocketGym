@@ -200,6 +200,8 @@ function renderMenu() {
   root.querySelectorAll('.cui-tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === activeTab));
   let h = '';
   if (activeTab === 'controls') {
+    h += `<div class="cui-sep">Boost</div>`;
+    h += `<label class="cui-check"><input type="checkbox" data-infboost="1" ${window.RGInfBoost && window.RGInfBoost.get() ? 'checked' : ''}><span></span>Boost infinito (tecla B)</label>`;
     h += `<div class="cui-sep">Controles</div>`;
     h += SLIDERS.controls.map(sliderHTML).join('');
     h += checkHTML('invertPitch', 'Invertir eje de cabeceo (aéreo)');
@@ -280,6 +282,7 @@ export function initControllerUI() {
   document.body.appendChild(gear);
 
   root.addEventListener('input', (e) => {
+    if (e.target.dataset.infboost) { if (window.RGInfBoost) window.RGInfBoost.set(e.target.checked); return; }
     if (e.target.dataset.mapscale) {
       const v = setMapScale(parseFloat(e.target.value)), sl = e.target.parentElement;
       sl.style.setProperty('--p', ((v - MAP_SCALE_MIN) / (MAP_SCALE_MAX - MAP_SCALE_MIN)) * 100 + '%');
