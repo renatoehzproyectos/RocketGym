@@ -32,23 +32,42 @@ function proceduralCube() {
   return t;
 }
 
+// Alternativa simple (?ballmat=std): MeshStandardMaterial con la textura difusa + normal originales, reflejos del cubemap y luz que parpadea cada segundo.
+async function createStdBall(cube) {
+  const L = new THREE.TextureLoader(), base = './map/assets/original/NativeVehicle__Ball_Default_Textures__Textures__Ball_Default00_';
+  const tex = async (n, srgb) => { const t = await L.loadAsync(base + n + '.png'); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; return t; };
+  const [d, n, m] = await Promise.all([tex('D', true), tex('N', false), tex('RGB', false)]);
+  const pulse = {value: 0};
+  const mat = new THREE.MeshStandardMaterial({map: d, normalMap: n, emissiveMap: m, emissive: new THREE.Color(1, 1, 1), metalness: 0.6, roughness: 0.3, envMap: cube, envMapIntensity: 1.6, color: new THREE.Color(2.2, 2.2, 2.2)});
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.rgPulse = pulse;
+    s.fragmentShader = 'uniform float rgPulse;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
+      'vec4 em=texture2D(emissiveMap,vEmissiveMapUv);float glow=smoothstep(.3,.55,min(em.g,em.b));totalEmissiveRadiance=vec3(.1,1.,.9)*glow*(.15+3.*rgPulse);');
+  };
+  mat.onBeforeRender = () => { const t = performance.now() / 1000; pulse.value = Math.min(1, Math.max(0, (t % 1 - 0.875) * 8)); };
+  return mat;
+}
+
 export async function createRGBall(scene, {renderer = null, captureTarget = null} = {}) {
   const [asset, material] = await Promise.all([
     new GLTFLoader().loadAsync('./map/assets/original/ball/Ball_DefaultBall00.gltf'),
     createRecoveredVehicle('Ball'),
   ]);
-  if (renderer && captureTarget && captureLooksBlack(renderer, captureTarget)) {
-    console.warn('Captura de reflejos negra: uso cubemap procedural para la pelota');
-    setDetailReflection(proceduralCube());
-  }
+  const useStd = new URLSearchParams(location.search).get('ballmat') === 'std';
+  const ballCube = {value: proceduralCube()};   // la captura del césped casi no contiene cielo: la pelota quedaba negra
+  const origCompile = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, r) { origCompile.call(this, shader, r); shader.uniforms.surface_t4 = ballCube; };
+  material.customProgramCacheKey = () => 'native-vehicle-surface-Ball-v1-rgenv';
   // Fuerza la subida de uniformes en cada frame (el parpadeo de la luz depende del tiempo).
   const origBefore = material.onBeforeRender;
   material.onBeforeRender = function (...a) { origBefore.apply(this, a); this.uniformsNeedUpdate = true; };
+  let ballMaterial = material;
+  if (useStd) ballMaterial = await createStdBall(ballCube.value);
   const ball = asset.scene; ball.name = 'Rocket League ball'; ball.updateMatrixWorld(true);
   let radius = 0; const v = new THREE.Vector3();
   ball.traverse(n => {
     if (!n.isMesh) return;
-    n.geometry = prepareVehicleGeometry(n.geometry.clone()); n.material = material; n.frustumCulled = false;
+    n.geometry = prepareVehicleGeometry(n.geometry.clone()); n.material = ballMaterial; n.frustumCulled = false;
     const a = n.geometry.attributes.position;
     for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(n.matrixWorld); radius = Math.max(radius, v.length()); }
   });
