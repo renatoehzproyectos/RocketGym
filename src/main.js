@@ -7,7 +7,8 @@ import '@fontsource/barlow-condensed/900-italic.css';
 import './styles/style.css';
 import './styles/customui.css';
 import './styles/rl_look.css';
-import './styles/rl_ui.css';           // skin de Rocket League (fuente Bourgeois + paneles/menús)
+import './styles/rl_ui.css';
+import './styles/rl_design.css';      // sistema de diseño final (se carga el último: unifica todos los paneles)           // skin de Rocket League (fuente Bourgeois + paneles/menús)
 
 import './three-global.js';            // window.THREE (r128 + GLTFLoader)
 import { Peer } from 'peerjs';

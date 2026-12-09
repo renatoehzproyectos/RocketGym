@@ -273,6 +273,7 @@ function renderMenu() {
     h += uiCheckHTML('vignette', 'Screen Vignette', 'uivig');
   }
   body.innerHTML = h;
+  const act = root.querySelector('.cui-tab.active'); if (act && act.scrollIntoView) act.scrollIntoView({ inline: 'center', block: 'nearest' });
   drawVisualizer();
 }
 
@@ -282,13 +283,13 @@ function drawVisualizer() {
   const g = c.getContext('2d');
   g.clearRect(0, 0, c.width, c.height);
   const stick = (cx, x, y, label) => {
-    g.strokeStyle = '#3d4a5c'; g.lineWidth = 2;
+    g.strokeStyle = 'rgba(118,142,178,.5)'; g.lineWidth = 1.5;
     g.beginPath(); g.arc(cx, 60, 45, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = 'rgba(255,170,40,.5)';
+    g.strokeStyle = 'rgba(44,128,214,.55)';
     g.beginPath(); g.arc(cx, 60, 45 * settings.deadzone, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#ff9f1c';
+    g.fillStyle = '#dce8f7';
     g.beginPath(); g.arc(cx + x * 45, 60 + y * 45, 7, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#9aa7b8'; g.font = '11px system-ui'; g.textAlign = 'center';
+    g.fillStyle = '#8ea3bd'; g.font = '11px system-ui'; g.textAlign = 'center';
     g.fillText(label, cx, 122);
   };
   stick(60, out.raw.lx, out.raw.ly, 'Left Stick');
@@ -296,10 +297,10 @@ function drawVisualizer() {
   const bs = out.raw.buttons || [];
   for (let i = 0; i < 16; i++) {
     const x = 240 + (i % 6) * 33, y = 18 + Math.floor(i / 6) * 34;
-    g.fillStyle = bs[i] ? '#ff9f1c' : '#1b2330';
-    g.strokeStyle = '#3d4a5c';
+    g.fillStyle = bs[i] ? '#dce8f7' : '#08111f';
+    g.strokeStyle = 'rgba(118,142,178,.5)';
     g.fillRect(x, y, 29, 26); g.strokeRect(x, y, 29, 26);
-    g.fillStyle = bs[i] ? '#111' : '#9aa7b8'; g.font = '9px system-ui';
+    g.fillStyle = bs[i] ? '#0a2344' : '#8ea3bd'; g.font = '9px system-ui';
     g.fillText((PS4_BUTTONS[i] || '').split(' ')[0].slice(0, 5), x + 14.5, y + 16);
   }
 }
@@ -309,10 +310,10 @@ export function initControllerUI() {
   root = document.createElement('div');
   root.id = 'cui-root';
   root.innerHTML = `<div class="cui-window">
-    <div class="cui-title"><span>Options</span><button data-close="1" aria-label="Close">✕</button></div>
+    <div class="cui-title"><span>Options</span><button data-close="1" aria-label="Close"><svg viewBox="0 0 16 16" width="1em" height="1em"><path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="1.4" fill="none"/></svg></button></div>
     <div class="cui-tabs"><i class="cui-hint">L1</i>${TABS.map(([k, l]) => `<button class="cui-tab" data-tab="${k}">${l}</button>`).join('')}<i class="cui-hint">R1</i></div>
     <div class="cui-body"></div>
-    <div class="cui-footer"><button class="cui-btn" data-close="1"><b class="dot b"></b>Back</button><button class="cui-btn" data-reset="1"><b class="dot r"></b>Default</button><span class="cui-desc"></span></div></div>`;
+    <div class="cui-footer"><button class="cui-act" data-close="1"><b class="dot b"></b>Back</button><button class="cui-act" data-reset="1"><b class="dot r"></b>Default</button><span class="cui-desc"></span></div></div>`;
   document.body.appendChild(root);
   body = root.querySelector('.cui-body'); descEl = root.querySelector('.cui-desc');
   applyUi();

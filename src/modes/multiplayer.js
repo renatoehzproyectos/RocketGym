@@ -805,19 +805,41 @@
     });
   }
 
+  // Diálogo propio (mismo aspecto que el resto de la UI) en lugar del prompt()/alert() nativo. def === null → solo aviso.
+  function rlAsk(msg, def, done) {
+    const old = document.getElementById('rl-ask'); if (old) old.remove();
+    const w = document.createElement('div'); w.id = 'rl-ask';
+    const card = document.createElement('div'); card.className = 'mmp-card';
+    const head = document.createElement('div'); head.className = 'mmp-head'; const h = document.createElement('h2'); h.textContent = def === null ? 'Aviso' : 'Usuario'; head.appendChild(h);
+    const body = document.createElement('div'); body.className = 'mmp-body';
+    const p = document.createElement('div'); p.className = 'mmp-ask-msg'; p.textContent = msg; body.appendChild(p);
+    let inp = null;
+    if (def !== null) { inp = document.createElement('input'); inp.type = 'text'; inp.maxLength = 20; inp.value = def; inp.setAttribute('aria-label', msg); body.appendChild(inp); }
+    const act = document.createElement('div'); act.className = 'mmp-actions mmp-ask-act';
+    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'primary'; ok.textContent = 'OK'; act.appendChild(ok);
+    if (def !== null) { const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancelar'; no.onclick = function () { close(null); }; act.appendChild(no); }
+    body.appendChild(act); card.append(head, body); w.appendChild(card); document.body.appendChild(w);
+    function close(v) { w.remove(); window.removeEventListener('keydown', key, true); if (done) done(v); }
+    function key(e) { if (e.code === 'Enter' || e.code === 'NumpadEnter') { close(inp ? inp.value : ''); e.preventDefault(); e.stopPropagation(); } else if (e.code === 'Escape') { close(null); e.preventDefault(); e.stopPropagation(); } }
+    window.addEventListener('keydown', key, true);
+    ok.onclick = function () { close(inp ? inp.value : ''); };
+    if (inp) { inp.focus(); inp.select(); }
+  }
+
   function ensureUsername(cb) {
     if (username && username.trim().length >= 2) {
       if (cb) cb();
       return;
     }
-    const name = prompt('Elige un nombre de usuario (se guardará permanentemente):', username || '');
-    if (name && name.trim().length >= 2) {
-      username = name.trim().slice(0, 20);
-      localStorage.setItem('rp-username', username);
-      if (cb) cb();
-    } else {
-      alert('Necesitas un nombre de al menos 2 caracteres.');
-    }
+    rlAsk('Elige un nombre de usuario (se guardará permanentemente):', username || '', function (name) {
+      if (name && name.trim().length >= 2) {
+        username = name.trim().slice(0, 20);
+        localStorage.setItem('rp-username', username);
+        if (cb) cb();
+      } else if (name !== null) {
+        rlAsk('Necesitas un nombre de al menos 2 caracteres.', null);
+      }
+    });
   }
 
   function fetchCountry(cb) {
