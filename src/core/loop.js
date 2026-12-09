@@ -183,8 +183,44 @@ export function startLoop(ctx) {
       ballVisQuat.normalize();
     }
 
-    // Visitante: meshes/cámara los pinta multiplayer.js desde el estado de red (HOOKS.frame).
-    if (!mpDraw) {
+    // Multijugador 4v4: actualizar pelota + todos los meshes desde el adaptador de física.
+    // El visitante no simula (mpSim=false) pero el host ya empujó estado al Module vía setBallState/setCarState.
+    if (mp4 && window.__mpPhys) {
+      try {
+        const bs = Module.getBallState();
+        if (bs && bs.pos) {
+          rsToThreeInto(bs.pos.x, bs.pos.y, bs.pos.z, bp3);
+          ball.position.set(bp3.x, bp3.y, bp3.z);
+        }
+        const phys = window.__mpPhys;
+        if (typeof phys.updateMeshes === 'function') {
+          phys.updateMeshes(rsToThreeInto, rsRotToThreeQuat);
+        }
+        // Cámara sigue al coche local
+        const localId = window.__mpSession && window.__mpSession.localId;
+        const localSt = localId ? phys.getCarState(localId) : null;
+        if (localSt && localSt.pos) {
+          carPosBuf[0] = localSt.pos.x; carPosBuf[1] = localSt.pos.y; carPosBuf[2] = localSt.pos.z;
+          ballPosBuf[0] = bs && bs.pos ? bs.pos.x : 0;
+          ballPosBuf[1] = bs && bs.pos ? bs.pos.y : 0;
+          ballPosBuf[2] = bs && bs.pos ? bs.pos.z : 0;
+          const rot = localSt.rot;
+          if (rot) {
+            carFwdBuf[0] = rot[0]; carFwdBuf[1] = rot[1]; carFwdBuf[2] = rot[2];
+            carVelBuf[0] = localSt.vel ? localSt.vel.x : 0;
+            carVelBuf[1] = localSt.vel ? localSt.vel.y : 0;
+            carVelBuf[2] = localSt.vel ? localSt.vel.z : 0;
+            if (!updateMalikCamera(camera, carPosBuf, rot, carVelBuf, ballPosBuf, !!localSt.isOnGround, false, !!ctl.boost, dt)) {
+              updateCamera(camera, carPosBuf, carFwdBuf, rot[8] || 0, ballPosBuf, !!localSt.isOnGround, dt);
+            }
+          }
+        }
+        updateSparks(dt);
+      } catch (e) {
+        console.warn('[loop mp4 render]', e);
+      }
+    } else if (!mpDraw) {
+      // Single-player / host 1v1 que simula: ruta normal
       rsToThreeInto(ballPosUU.x, ballPosUU.y, ballPosUU.z, bp3);
       ball.position.set(bp3.x, bp3.y, bp3.z);
       ball.quaternion.copy(ballVisQuat);

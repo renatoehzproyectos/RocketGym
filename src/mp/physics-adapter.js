@@ -165,15 +165,21 @@ export function createPhysicsAdapter({ Module, scene, carMeshTemplate, localCarI
     const carId = playerToCar.get(playerId);
     if (carId == null || !st || !st.pos) return;
     try {
+      // Yaw aproximado desde rot[0],rot[1] (forward X,Y en RocketSim)
+      let yaw = 0;
+      if (st.rot && st.rot.length >= 2) {
+        yaw = Math.atan2(st.rot[1], st.rot[0]);
+      }
       if (typeof Module.setCarState === 'function') {
         Module.setCarState(
           carId,
           st.pos.x, st.pos.y, st.pos.z,
           st.vel ? st.vel.x : 0, st.vel ? st.vel.y : 0, st.vel ? st.vel.z : 0
         );
-      } else if (typeof Module.setCarPose === 'function') {
-        // Fallback: solo pose (sin velocidad)
-        Module.setCarPose(carId, st.pos.x, st.pos.y, st.pos.z, 0, 0, 0, 0);
+      }
+      // setCarPose asegura orientación visual aunque setCarState no toque la rotación
+      if (typeof Module.setCarPose === 'function') {
+        Module.setCarPose(carId, st.pos.x, st.pos.y, st.pos.z, yaw, 0, 0, 0);
       }
       if (typeof Module.setCarBoost === 'function' && st.boost != null) {
         Module.setCarBoost(carId, st.boost);
@@ -183,24 +189,39 @@ export function createPhysicsAdapter({ Module, scene, carMeshTemplate, localCarI
     }
   }
 
+  const _meshPos = { x: 0, y: 0, z: 0 };
+  let _meshQuat = null;
+
   function updateMeshes(rsToThreeInto, rsRotToThreeQuat) {
-    const THREE = window.THREE;
+    const THREE = typeof window !== 'undefined' ? window.THREE : null;
+    if (THREE && !_meshQuat) _meshQuat = new THREE.Quaternion();
     for (const [pid, mesh] of meshes) {
+      if (!mesh) continue;
       const st = getCarState(pid);
       if (!st || !st.pos) continue;
-      const p = { x: 0, y: 0, z: 0 };
       if (rsToThreeInto) {
-        rsToThreeInto(st.pos.x, st.pos.y, st.pos.z, p);
-        mesh.position.set(p.x, p.y, p.z);
+        rsToThreeInto(st.pos.x, st.pos.y, st.pos.z, _meshPos);
+        mesh.position.set(_meshPos.x, _meshPos.y, _meshPos.z);
       } else {
-        // Fallback: coordenadas directas (puede no coincidir con el eje del mapa)
         mesh.position.set(st.pos.x * 0.01, st.pos.z * 0.01, -st.pos.y * 0.01);
       }
-      if (st.rot && rsRotToThreeQuat && THREE) {
-        const q = new THREE.Quaternion();
-        rsRotToThreeQuat(st.rot, q);
-        mesh.quaternion.copy(q);
+      // rot: Float32Array(9), array JS, o objeto con .get
+      let rot9 = null;
+      if (st.rot) {
+        if (typeof st.rot.get === 'function') {
+          rot9 = new Array(9);
+          for (let i = 0; i < 9; i++) rot9[i] = st.rot.get(i);
+        } else if (st.rot.length >= 9) {
+          rot9 = st.rot;
+        }
       }
+      if (rot9 && rsRotToThreeQuat && _meshQuat) {
+        try {
+          rsRotToThreeQuat(rot9, _meshQuat);
+          mesh.quaternion.copy(_meshQuat);
+        } catch (_) {}
+      }
+      mesh.visible = true;
     }
   }
 

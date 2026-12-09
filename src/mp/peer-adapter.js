@@ -49,7 +49,10 @@ export function createPeerAdapter({ onMessage, onConnect, onDisconnect, onError 
   function safeSend(conn, payload) {
     if (!conn || !conn.open) return false;
     try {
-      conn.send(payload);
+      // PeerJS binarypack a veces corrompe arrays/objetos anidados; forzar JSON string
+      // (mismo truco que el multiplayer 1v1 original).
+      const wire = typeof payload === 'string' ? payload : JSON.stringify(payload);
+      conn.send(wire);
       return true;
     } catch (e) {
       console.warn('[peer] send fail', e);
@@ -78,7 +81,11 @@ export function createPeerAdapter({ onMessage, onConnect, onDisconnect, onError 
       if (onConnect) onConnect({ peerId: remotePeerId, conn: c, incoming: isIncoming });
     });
     c.on('data', (raw) => {
-      if (onMessage) onMessage({ peerId: remotePeerId, data: raw, conn: c });
+      let data = raw;
+      if (typeof raw === 'string') {
+        try { data = JSON.parse(raw); } catch (_) { data = raw; }
+      }
+      if (onMessage) onMessage({ peerId: remotePeerId, data, conn: c });
     });
     c.on('close', () => {
       conns.delete(remotePeerId);
@@ -129,7 +136,7 @@ export function createPeerAdapter({ onMessage, onConnect, onDisconnect, onError 
       peer.on('open', (id) => {
         myPeerId = id;
         const hostPid = peerIdFromCode(code);
-        const c = peer.connect(hostPid, { reliable: true });
+        const c = peer.connect(hostPid, { reliable: true, serialization: 'json' });
         wireConn(c, false);
         c.on('open', () => resolve({ peerId: id, hostPeerId: hostPid, conn: c }));
         c.on('error', reject);

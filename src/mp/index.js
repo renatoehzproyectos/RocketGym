@@ -215,14 +215,26 @@ export function createMultiplayer() {
 
   function applyRemoteState(st) {
     if (!phys || !rs) return;
-    // Pelota
-    if (st.ball && rs.Module.setBallState) {
+    // Guardar último estado para el render del loop (fallback si Module no refleja set*)
+    window.__mpLastState = st;
+    // Pelota: intentar API WASM + actualizar mesh directamente
+    if (st.ball && st.ball.pos) {
       try {
-        rs.Module.setBallState(
-          st.ball.pos.x, st.ball.pos.y, st.ball.pos.z,
-          st.ball.vel.x, st.ball.vel.y, st.ball.vel.z
-        );
+        if (typeof rs.Module.setBallState === 'function') {
+          rs.Module.setBallState(
+            st.ball.pos.x, st.ball.pos.y, st.ball.pos.z,
+            st.ball.vel ? st.ball.vel.x : 0, st.ball.vel ? st.ball.vel.y : 0, st.ball.vel ? st.ball.vel.z : 0
+          );
+        }
       } catch (_) {}
+      // Mesh de la pelota (inmediato; el loop también lo refresca)
+      if (rs.ball) {
+        try {
+          // RocketSim UU (Z-up) -> three.js metros (Y-up)
+          const UU = 0.01;
+          rs.ball.position.set(st.ball.pos.x * UU, st.ball.pos.z * UU, -st.ball.pos.y * UU);
+        } catch (_) {}
+      }
     }
     // Coches
     for (const c of st.cars) {
@@ -303,7 +315,7 @@ export function createMultiplayer() {
       // Guest envía controles al host
       const local = session.pm.get(session.localId);
       if (!local || !rs) return;
-      const ctl = (rs.input && rs.input.ctl) || window.__mpLocalControls || {
+      const ctl = (rs && rs.ctl) || window.__mpLocalControls || {
         throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false,
       };
       ctrlSeq++;
