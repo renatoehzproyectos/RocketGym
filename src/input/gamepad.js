@@ -4,22 +4,22 @@
 import { getMapScale, setMapScale, MAP_SCALE_MIN, MAP_SCALE_MAX, MAP_SCALE_DEFAULT } from '../scene/map.js';
 import { cameraSettings, saveCameraSettings, restoreCameraDefaults, resetMalikCamera, cam as camState } from '../scene/camera-rig.js';
 
-const PS4_BUTTONS = ['Cruz ✕', 'Círculo ○', 'Cuadrado □', 'Triángulo △', 'L1', 'R1', 'L2', 'R2',
+const PS4_BUTTONS = ['Cross ✕', 'Circle ○', 'Square □', 'Triangle △', 'L1', 'R1', 'L2', 'R2',
   'Share', 'Options', 'L3', 'R3', 'D-Pad ↑', 'D-Pad ↓', 'D-Pad ←', 'D-Pad →', 'PS', 'Touchpad'];
-const btnName = (i) => (i < 0 ? '— sin asignar —' : PS4_BUTTONS[i] ?? `Botón ${i}`);
+const btnName = (i) => (i < 0 ? '— Unbound —' : PS4_BUTTONS[i] ?? `Button ${i}`);
 
 const ACTIONS = [
-  ['throttle', 'Acelerar'],
-  ['reverse', 'Frenar / Reversa'],
-  ['jump', 'Saltar'],
+  ['throttle', 'Accelerate'],
+  ['reverse', 'Brake / Reverse'],
+  ['jump', 'Jump'],
   ['boost', 'Boost'],
   ['powerslide', 'Powerslide'],
-  ['airroll', 'Air Roll (libre)'],
-  ['airrollL', 'Air Roll Izquierda'],
-  ['airrollR', 'Air Roll Derecha'],
-  ['ballcam', 'Cámara de balón'],
-  ['reset', 'Reiniciar balón'],
-  ['menu', 'Menú de ajustes'],
+  ['airroll', 'Air Roll (Free)'],
+  ['airrollL', 'Air Roll Left'],
+  ['airrollR', 'Air Roll Right'],
+  ['ballcam', 'Ball Cam'],
+  ['reset', 'Reset Ball'],
+  ['menu', 'Pause Menu'],
 ];
 
 const DEFAULTS = {
@@ -91,7 +91,7 @@ export function pollGamepad() {
       if (justPressed(i)) { b[rebinding] = i; rebinding = null; save(); renderMenu(); break; }
     }
   } else if (justPressed(b.menu)) {
-    toggleMenu();
+    if (menuOpen || !window.RLMenus) toggleMenu(); else window.RLMenus.escape();
   }
 
   const [lx, ly] = applyDeadzone(gp.axes[0] || 0, gp.axes[1] || 0, settings.deadzone);
@@ -154,7 +154,8 @@ function updateStatus() {
   if (out.connected) rumble(0.3, 0.3, 120);
 }
 
-function toggleMenu(force) {
+export const isOptionsOpen = () => menuOpen;
+export function toggleMenu(force) {
   menuOpen = force ?? !menuOpen;
   rebinding = null;
   root.classList.toggle('open', menuOpen);
@@ -163,12 +164,12 @@ function toggleMenu(force) {
 
 const SLIDERS = {
   controls: [
-    ['deadzone', 'Zona muerta del mando', 0, 0.5, 0.01],
-    ['dodgeDeadzone', 'Zona muerta de esquive', 0, 1, 0.01],
-    ['steerSens', 'Sensibilidad de dirección', 0.1, 5, 0.05],
-    ['aerialSens', 'Sensibilidad aérea', 0.1, 5, 0.05],
+    ['deadzone', 'Controller Deadzone', 0, 0.5, 0.01],
+    ['dodgeDeadzone', 'Dodge Deadzone', 0, 1, 0.01],
+    ['steerSens', 'Steering Sensitivity', 0.1, 5, 0.05],
+    ['aerialSens', 'Aerial Sensitivity', 0.1, 5, 0.05],
   ],
-  pad: [['vibrationIntensity', 'Intensidad de vibración', 0, 1, 0.05]],
+  pad: [['vibrationIntensity', 'Vibration Intensity', 0, 1, 0.05]],
 };
 
 function sliderHTML([key, label, min, max, step]) {
@@ -180,9 +181,9 @@ function sliderHTML([key, label, min, max, step]) {
       <span class="cui-val">${Number(v).toFixed(2)}</span>
     </div></div>`;
 }
-const CAM_SLIDERS = [['fov', 'FOV', 60, 110, 1], ['distance', 'Distancia', 100, 400, 10], ['height', 'Altura', 40, 200, 10], ['angle', 'Ángulo', -15, 0, 1],
-  ['stiffness', 'Rigidez', 0, 1, 0.05], ['swivelSpeed', 'Velocidad de swivel', 1, 10, 0.1], ['transitionSpeed', 'Velocidad de transición', 0.1, 2, 0.1]];
-const CAM_CHECKS = [['invertSwivel', 'Invertir cabeceo del swivel'], ['shake', 'Vibración de cámara con boost'], ['toggleBallCam', 'Alternar ball cam (si no, mantener C)'], ['ballCam', 'Iniciar con ball cam']];
+const CAM_SLIDERS = [['fov', 'FOV', 60, 110, 1], ['distance', 'Distance', 100, 400, 10], ['height', 'Height', 40, 200, 10], ['angle', 'Angle', -15, 0, 1],
+  ['stiffness', 'Stiffness', 0, 1, 0.05], ['swivelSpeed', 'Swivel Speed', 1, 10, 0.1], ['transitionSpeed', 'Transition Speed', 0.1, 2, 0.1]];
+const CAM_CHECKS = [['invertSwivel', 'Invert Swivel Pitch'], ['shake', 'Camera Shake'], ['toggleBallCam', 'Toggle Ball Cam'], ['ballCam', 'Ball Cam Default']];
 function camSliderHTML([key, label, min, max, step]) {
   const v = cameraSettings[key], pct = ((v - min) / (max - min)) * 100;
   return `<div class="cui-row"><label>${label}</label><div class="cui-slider" style="--p:${pct}%">
@@ -201,33 +202,33 @@ function renderMenu() {
   let h = '';
   if (activeTab === 'controls') {
     h += `<div class="cui-sep">Boost</div>`;
-    h += `<label class="cui-check"><input type="checkbox" data-infboost="1" ${window.RGInfBoost && window.RGInfBoost.get() ? 'checked' : ''}><span></span>Boost infinito (tecla B)</label>`;
-    h += `<div class="cui-sep">Controles</div>`;
+    h += `<label class="cui-check"><input type="checkbox" data-infboost="1" ${window.RGInfBoost && window.RGInfBoost.get() ? 'checked' : ''}><span></span>Infinite Boost (B)</label>`;
+    h += `<div class="cui-sep">Controls</div>`;
     h += SLIDERS.controls.map(sliderHTML).join('');
-    h += checkHTML('invertPitch', 'Invertir eje de cabeceo (aéreo)');
-    h += `<div class="cui-sep">Visualizador de entrada</div><canvas id="cui-vis" width="440" height="130"></canvas>`;
+    h += checkHTML('invertPitch', 'Invert Aerial Pitch');
+    h += `<div class="cui-sep">Input Viewer</div><canvas id="cui-vis" width="440" height="130"></canvas>`;
   } else if (activeTab === 'camera') {
-    h += `<div class="cui-sep">Cámara (de Malik · Beckwith Park)</div>`;
+    h += `<div class="cui-sep">Camera</div>`;
     h += CAM_SLIDERS.map(camSliderHTML).join('') + CAM_CHECKS.map(([k, l]) => camCheckHTML(k, l)).join('');
     { const m = getMapScale(), pct = ((m - MAP_SCALE_MIN) / (MAP_SCALE_MAX - MAP_SCALE_MIN)) * 100;
-      h += `<div class="cui-sep">Mapa</div><div class="cui-row"><label>Resolución del mapa</label><div class="cui-slider" style="--p:${pct}%">
+      h += `<div class="cui-sep">Map</div><div class="cui-row"><label>Map Resolution</label><div class="cui-slider" style="--p:${pct}%">
         <input type="range" data-mapscale="1" min="${MAP_SCALE_MIN}" max="${MAP_SCALE_MAX}" step="10" value="${m}"><span class="cui-val">${m}%</span></div></div>`; }
-    h += `<div class="cui-info">C = ball cam · clic central o R3 = vista trasera · stick derecho = mirar alrededor.</div>`;
+    h += `<div class="cui-info">C = ball cam · middle click or R3 = rear view · right stick = look around.</div>`;
   } else if (activeTab === 'bindings') {
-    h += `<div class="cui-sep">Asignación de botones (PS4)</div>`;
+    h += `<div class="cui-sep">Button Mapping</div>`;
     h += ACTIONS.map(([k, l]) => `<div class="cui-bind"><span>${l}</span>
       <button class="cui-btn ${rebinding === k ? 'waiting' : ''}" data-bind="${k}">
-      ${rebinding === k ? 'Presiona un botón…' : btnName(settings.bindings[k])}</button>
+      ${rebinding === k ? 'Press a button…' : btnName(settings.bindings[k])}</button>
       <button class="cui-btn small" data-unbind="${k}" title="Quitar">✕</button></div>`).join('');
   } else {
-    h += `<div class="cui-sep">Mando</div>`;
-    h += `<div class="cui-info">${out.connected ? `Conectado: <b>${out.id}</b>` : 'No hay mando detectado. Conecta tu PS4 por USB o Bluetooth y presiona cualquier botón.'}</div>`;
-    h += checkHTML('vibration', 'Vibración del mando');
+    h += `<div class="cui-sep">Controller</div>`;
+    h += `<div class="cui-info">${out.connected ? `Connected: <b>${out.id}</b>` : 'No controller detected. Connect your PS4 controller by USB or Bluetooth and press any button.'}</div>`;
+    h += checkHTML('vibration', 'Controller Vibration');
     h += SLIDERS.pad.map(sliderHTML).join('');
-    h += `<button class="cui-btn" data-test="1">Probar vibración</button>`;
+    h += `<button class="cui-btn" data-test="1">Test Vibration</button>`;
   }
-  h += `<div class="cui-footer"><button class="cui-btn" data-reset="1">Restablecer valores</button>
-    <button class="cui-btn primary" data-close="1">Cerrar</button></div>`;
+  h += `<div class="cui-footer"><button class="cui-btn" data-reset="1">Default</button>
+    <button class="cui-btn primary" data-close="1">Back</button></div>`;
   body.innerHTML = h;
   drawVisualizer();
 }
@@ -265,20 +266,20 @@ export function initControllerUI() {
   root = document.createElement('div');
   root.id = 'cui-root';
   root.innerHTML = `<div class="cui-window">
-    <div class="cui-title"><span>CustomUI · Ajustes de mando</span><button data-close="1">✕</button></div>
+    <div class="cui-title"><span>Options</span><button data-close="1">✕</button></div>
     <div class="cui-tabs">
-      <button class="cui-tab" data-tab="controls">Controles</button>
-      <button class="cui-tab" data-tab="bindings">Asignación</button>
-      <button class="cui-tab" data-tab="pad">Mando</button>
-      <button class="cui-tab" data-tab="camera">Cámara</button>
+      <button class="cui-tab" data-tab="controls">Controls</button>
+      <button class="cui-tab" data-tab="bindings">Bindings</button>
+      <button class="cui-tab" data-tab="pad">Controller</button>
+      <button class="cui-tab" data-tab="camera">Camera</button>
     </div>
     <div class="cui-body"></div></div>`;
   document.body.appendChild(root);
   body = root.querySelector('.cui-body');
 
   const gear = document.createElement('button');
-  gear.id = 'cui-gear'; gear.textContent = '⚙'; gear.title = 'Ajustes de mando y cámara';
-  gear.addEventListener('click', () => toggleMenu());
+  gear.id = 'cui-gear'; gear.textContent = '⚙'; gear.title = 'Pause';
+  gear.addEventListener('click', () => { if (window.RLMenus) window.RLMenus.escape(); else toggleMenu(); });
   document.body.appendChild(gear);
 
   root.addEventListener('input', (e) => {
@@ -321,7 +322,7 @@ export function initControllerUI() {
     else if (t.dataset.reset) { if (activeTab === 'camera') { restoreCameraDefaults(); setMapScale(MAP_SCALE_DEFAULT); } else { settings = structuredClone(DEFAULTS); save(); } renderMenu(); }
     else if (t.dataset.test) rumble(1, 1, 400);
   });
-  window.addEventListener('keydown', (e) => { if (e.code === 'Escape') toggleMenu(); });
+  window.addEventListener('keydown', (e) => { if (e.code === 'Escape') { if (menuOpen || !window.RLMenus) toggleMenu(); else window.RLMenus.escape(); } });
   window.addEventListener('gamepadconnected', () => pollGamepad());
   window.addEventListener('gamepaddisconnected', () => pollGamepad());
 }

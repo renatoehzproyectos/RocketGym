@@ -16,6 +16,7 @@ window.Peer = Peer;                    // multiplayer.js usa el global `Peer`
 import { startGame } from './game.js';
 import './input/gamepad.js';           // se inicializa solo (menú de ajustes del mando)
 import { initStartMenu, initAutoUpdate } from './ui/start-menu.js';
+import { initRlMenus } from './ui/rl-menus.js';
 
 // Modos heredados (IIFEs que publican window.Bots, window.Recorder, window.Gym, ...). Orden = el del index.html original.
 import './modes/multiplayer.js';
@@ -32,5 +33,6 @@ import './modes/mechanics_trainer.js';
 import './modes/shots_trainer.js';
 
 initStartMenu();
+initRlMenus();
 initAutoUpdate();
 startGame();
