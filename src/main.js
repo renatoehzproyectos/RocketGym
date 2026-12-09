@@ -21,8 +21,10 @@ import { initStartMenu, initAutoUpdate } from './ui/start-menu.js';
 import { initRlMenus } from './ui/rl-menus.js';
 
 // Modos heredados (IIFEs que publican window.Bots, window.Recorder, window.Gym, ...). Orden = el del index.html original.
-import './mp/index.js';          // sistema 4v4 (getMP / __getMP4)
-import './modes/multiplayer.js'; // UI de matchmaking (usa getMP si disponible)
+import './modes/mp_core.js';           // sala/codecs/interpolación (window.MPCore)
+import './modes/mp_world.js';          // física de N coches (window.MPWorld)
+import './modes/mp_session.js';        // host/invitados/migración (window.MPSession)
+import './modes/multiplayer.js';
 import './modes/nametags.js';
 import './modes/bots.js';
 import './modes/recorder.js';

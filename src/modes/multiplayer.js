@@ -1,12 +1,13 @@
 /**
- * Multijugador P2P (PeerJS) — host autoridad, guest terminal.
- * Bucles propios de red/render + debug en pantalla.
+ * Multijugador P2P (PeerJS), hasta 4 vs 4. Host autoritativo, invitados terminales.
+ * La lógica (sala, red, migración de host) vive en mp_core.js / mp_world.js / mp_session.js y se prueba en Node
+ * (tests/mp). Este archivo solo hace: adaptador PeerJS, menús, HUD y dibujado de los coches/cámara.
  */
 (function () {
   'use strict';
 
   const PEER_OPTS = {
-    debug: 2,
+    debug: 1,
     host: '0.peerjs.com',
     port: 443,
     path: '/',
@@ -15,121 +16,218 @@
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
-        {
-          urls: 'turn:openrelay.metered.ca:80',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:443',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
+        { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+        { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+        { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
       ],
     },
   };
+  const TEAM_HEX = ['#4d9bff', '#ff9a3c'];
+  const TEAM_MESH = [0x3c8cff, 0xff9a3c];
+  const NEUTRAL = { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false };
 
-  let peer = null;
-  let conn = null;
-  let role = null;
-  let roomId = null;
-  let remoteControls = { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false };
-  let netState = null;
-  let pktIn = 0;
-  let pktOut = 0;
-  let lastPktInAt = 0;
-  let netTimer = null;
-  let rafId = 0;
-  let linked = false;
-  let simulates = false; // true = este cliente corre la física (autoridad)
-  function setSim(v) { simulates = !!v; window.__mpSimulates = simulates; }
-  let username = localStorage.getItem('rp-username') || '';
+  let sess = null, transport = null, world = null, rsRef = null;
   let isPublicRoom = false;
-  let myCountry = null;
-  let myCountryCode = null;
-  let remoteName = 'Rival';
-  window.__mpGetRemote = function () { return { name: remoteName, role: role, linked: linked }; };   // lo lee nametags.js
+  let username = '';
+  try { username = localStorage.getItem('rp-username') || ''; } catch (e) { /* almacenamiento bloqueado */ }
+  let statusText = '';
+  let hooksInstalled = false;
+  let bg = null;                       // worker-reloj: mantiene viva la simulación del host con la pestaña oculta
+  let lastCtlSend = 0;
+  const latch = { jump: false, boost: false };
+  const meshes = new Map();            // slot -> Object3D
+  const meshPool = [];
+  let ownTinted = false;
+  let uiTimer = 0, lastBarKey = '';
 
-  let _q0 = null, _q1 = null;
-  const _p0 = { x: 0, y: 0, z: 0 };
-  const _p1 = { x: 0, y: 0, z: 0 };
-  const _pb = { x: 0, y: 0, z: 0 };
-  const _camPos = [0, 0, 0];
-  const _camFwd = [1, 0, 0];
-  const _camBall = [0, 0, 0];
-  let _lastCamT = 0;
+  const $ = (id) => document.getElementById(id);
+  const now = () => performance.now();
 
+  // ---------------------------------------------------------------- utilidades de UI
   function dbg(msg) {
-    const el = document.getElementById('mp-debug');
-    if (el) {
-      const lines = [
-        msg,
-        'role=' + (role || '-') + ' sim=' + simulates + ' linked=' + linked,
-        'user=' + (username || '-') + ' pub=' + isPublicRoom,
-        'pktIn=' + pktIn + ' pktOut=' + pktOut,
-      ];
-      el.textContent = lines.join('\n');
+    const el = $('mp-debug');
+    if (el && sess) {
+      const s = sess.stats;
+      el.textContent = [msg || '', 'role=' + (sess.role || '-') + ' phase=' + sess.phase + ' gen=' + sess.gen,
+        'in=' + s.in + ' out=' + s.out + ' bad=' + s.bad + ' rtt=' + Math.round(sess.rtt) + 'ms'].join('\n');
     }
-    console.log('[mp]', msg);
+    if (msg) console.log('[mp]', msg);
   }
-
-  function ensureQuats(THREE) {
-    if (!_q0 && THREE) {
-      _q0 = new THREE.Quaternion();
-      _q1 = new THREE.Quaternion();
-    }
-  }
-
-  function closeMenu() {
-    const m = document.getElementById('start-menu');
-    if (m) m.remove();
-  }
+  function toast(msg, secs) { try { if (rsRef) rsRef.showToast(msg, secs || 2); } catch (e) { /* sin RS */ } }
+  function closeMenu() { const m = $('start-menu'); if (m) m.remove(); }
+  function el(tag, css, text) { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; }
 
   function ensureHud() {
-    if (!document.getElementById('mp-top-bar')) {
-      const bar = document.createElement('div');
+    if (!$('mp-top-bar')) {
+      const bar = el('div');
       bar.id = 'mp-top-bar';
-      bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:90;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:rgba(6,12,22,.92);border-bottom:1px solid rgba(140,200,255,.25);font:600 14px system-ui,sans-serif;color:#e8f0f8;';
+      bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:90;display:none;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:8px 16px;background:rgba(6,12,22,.92);border-bottom:1px solid rgba(140,200,255,.25);font:600 14px system-ui,sans-serif;color:#e8f0f8;';
       document.body.appendChild(bar);
     }
-    if (!document.getElementById('mp-debug')) {
-      const d = document.createElement('div');
+    if (!$('mp-roster')) {
+      const r = el('div');
+      r.id = 'mp-roster';
+      r.style.cssText = 'position:fixed;top:48px;left:8px;z-index:89;display:none;gap:10px;padding:6px 10px;background:rgba(6,12,22,.72);border:1px solid rgba(140,200,255,.18);font:600 12px system-ui,sans-serif;color:#e8f0f8;pointer-events:none;max-width:60vw;';
+      document.body.appendChild(r);
+    }
+    if (!$('mp-debug')) {
+      const d = el('div');
       d.id = 'mp-debug';
       d.style.cssText = 'position:fixed;bottom:8px;left:8px;z-index:90;max-width:min(420px,92vw);padding:8px 12px;background:rgba(0,0,0,.82);color:#8f8;font:12px ui-monospace,monospace;border-radius:4px;pointer-events:none;white-space:pre-wrap;line-height:1.35;border:1px solid rgba(100,200,120,.35);display:none;';
-      d.textContent = 'mp: idle';
       document.body.appendChild(d);
     }
   }
 
-  function showTopBar(html, copyCode) {
+  function statusLabel() {
+    if (!sess) return '';
+    if (statusText) return statusText;
+    if (sess.role === 'host') return sess.peerCount() ? '¡a jugar!' : 'Esperando jugadores…';
+    return 'jugando';
+  }
+  /** Barra superior: código, jugadores y estado. Solo se reconstruye si algo cambió. */
+  function renderBar(force) {
     ensureHud();
-    const bar = document.getElementById('mp-top-bar');
-    bar.innerHTML = html;
-    if (copyCode != null) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = 'Copiar';
-      btn.style.cssText = 'padding:4px 12px;border:1px solid rgba(140,200,255,.45);border-radius:4px;background:rgba(20,40,70,.9);color:#cde;font:600 12px system-ui;cursor:pointer;';
-      btn.onclick = () => {
-        navigator.clipboard?.writeText(String(copyCode)).then(() => {
-          btn.textContent = '¡Copiado!';
-          setTimeout(() => { btn.textContent = 'Copiar'; }, 1200);
-        }).catch(() => {});
-      };
-      bar.appendChild(btn);
+    const bar = $('mp-top-bar'), rp = $('mp-roster');
+    if (!sess || !sess.active) {
+      rp.style.display = 'none';
+      if (sess && statusText && sess.phase === 'ended') {   // error final (sala llena, no existe...): se queda visible hasta cerrarlo
+        const k = 'err~' + statusText;
+        if (!force && k === lastBarKey) return;
+        lastBarKey = k; bar.style.display = 'flex'; bar.textContent = '';
+        bar.appendChild(el('span', 'color:#ffb4a8', statusText));
+        const ok = el('button', 'padding:4px 12px;border:1px solid rgba(140,200,255,.45);border-radius:4px;background:rgba(20,40,70,.9);color:#cde;font:600 12px system-ui;cursor:pointer;', 'Cerrar');
+        ok.type = 'button'; ok.onclick = () => { statusText = ''; renderBar(true); };
+        bar.appendChild(ok);
+      } else { bar.style.display = 'none'; lastBarKey = ''; }
+      return;
     }
+    const list = sess.roster.list();
+    const key = [sess.role, sess.phase, sess.code, sess.gen, statusLabel(), Math.round(sess.rtt / 10), list.map((p) => p.id + p.name + p.team + p.slot).join('|')].join('~');
+    if (!force && key === lastBarKey) return;
+    lastBarKey = key;
+    bar.style.display = 'flex'; bar.textContent = '';
+    const n0 = sess.roster.count(0), n1 = sess.roster.count(1);
+    bar.appendChild(el('span', 'opacity:.75', sess.role === 'host' ? (isPublicRoom ? 'Pública' : 'Privada') : 'Sala'));
+    bar.appendChild(el('span', 'font:700 22px ui-monospace,monospace;letter-spacing:.2em;color:#7dffc8', sess.code));
+    bar.appendChild(el('span', 'opacity:.75', username || sess.name));
+    const cnt = el('span', 'opacity:.95');
+    cnt.appendChild(el('b', 'color:' + TEAM_HEX[0], String(n0)));
+    cnt.appendChild(document.createTextNode(' vs '));
+    cnt.appendChild(el('b', 'color:' + TEAM_HEX[1], String(n1)));
+    cnt.appendChild(el('span', 'opacity:.6', '  (' + list.length + '/' + MPCore.MAX_PLAYERS + ')'));
+    bar.appendChild(cnt);
+    bar.appendChild(el('span', 'opacity:.85', statusLabel() + (sess.role === 'guest' && sess.phase === 'playing' && sess.rtt ? ' · ' + Math.round(sess.rtt) + ' ms' : '')));
+    if (sess.role === 'host') {
+      const copy = el('button', 'padding:4px 12px;border:1px solid rgba(140,200,255,.45);border-radius:4px;background:rgba(20,40,70,.9);color:#cde;font:600 12px system-ui;cursor:pointer;', 'Copiar');
+      copy.type = 'button';
+      copy.onclick = () => {
+        const done = () => { copy.textContent = '¡Copiado!'; setTimeout(() => { copy.textContent = 'Copiar'; }, 1200); };
+        try { navigator.clipboard.writeText(String(sess.code)).then(done).catch(() => {}); } catch (e) { /* sin portapapeles */ }
+      };
+      bar.appendChild(copy);
+    }
+    const out = el('button', 'padding:4px 12px;border:1px solid rgba(255,120,120,.5);border-radius:4px;background:rgba(70,20,20,.9);color:#fcc;font:600 12px system-ui;cursor:pointer;', 'Salir');
+    out.type = 'button';
+    out.onclick = leaveRoom;
+    bar.appendChild(out);
+
+    // lista de jugadores por equipo
+    rp.textContent = ''; rp.style.display = 'flex';
+    [0, 1].forEach((t) => {
+      const col = el('div', 'min-width:90px;border-left:3px solid ' + TEAM_HEX[t] + ';padding-left:6px;');
+      list.filter((p) => p.team === t).forEach((p) => {
+        const isMe = sess.me && p.id === sess.me.id, isHost = p.id === sess.roster.hostId;
+        col.appendChild(el('div', 'white-space:nowrap;line-height:1.5;' + (isMe ? 'color:#fff;' : 'color:#c6d6ea;'), (isHost ? '★ ' : '') + p.name + (isMe ? ' (tú)' : '')));
+      });
+      if (!col.childNodes.length) col.appendChild(el('div', 'opacity:.4', '—'));
+      rp.appendChild(col);
+    });
   }
 
-  function setTopStatus(text) {
-    const st = document.querySelector('#mp-top-bar [data-mp-status]');
-    if (st) st.textContent = text;
+  function leaveRoom() { try { if (sess) sess.leave(); } catch (e) { /* ya cerrada */ } location.reload(); }
+
+  // ---------------------------------------------------------------- transporte PeerJS
+  function createPeerTransport() {
+    let guestPeer = null, guestOpen = false, destroyed = false;
+    const waiting = [];     // wrappers esperando que el peer del invitado esté listo
+    const wrappers = new Set();
+
+    function makeWrap() {
+      let dc = null;
+      const w = {
+        open: false, onopen: null, onmessage: null, onclose: null, onerror: null, addr: '', failed: false,
+        send(s) { try { if (!dc || !dc.open) return false; dc.send(s); return true; } catch (e) { return false; } },
+        close() { try { if (dc) dc.close(); } catch (e) { /* ya cerrada */ } w.open = false; wrappers.delete(w); },
+        backlog() { try { return dc && dc.dataChannel ? dc.dataChannel.bufferedAmount : 0; } catch (e) { return 0; } },
+        attach(c) {
+          dc = c;
+          c.on('open', () => { w.open = true; if (w.onopen) w.onopen(); });
+          c.on('data', (d) => { if (w.onmessage) w.onmessage(d); });
+          c.on('close', () => { w.open = false; wrappers.delete(w); if (w.onclose) w.onclose(); });
+          c.on('error', (e) => { if (w.onerror) w.onerror({ type: e && e.type, message: e && e.message }); });
+          if (c.open) { w.open = true; Promise.resolve().then(() => { if (w.onopen) w.onopen(); }); }
+        },
+        fail(err) {
+          if (w.failed) return; w.failed = true; w.open = false; wrappers.delete(w);
+          if (w.onerror) w.onerror(err);
+          if (w.onclose) w.onclose();
+        },
+      };
+      return w;
+    }
+
+    function ensureGuestPeer() {
+      if (guestPeer || destroyed) return;
+      guestPeer = new Peer(PEER_OPTS);
+      guestPeer.on('open', () => { guestOpen = true; waiting.splice(0).forEach((fn) => fn()); });
+      guestPeer.on('error', (err) => {
+        const type = err && err.type;
+        if (type === 'peer-unavailable') {
+          const m = /peer\s+(\S+)/.exec((err && err.message) || '');
+          const target = m ? m[1] : null;
+          for (const w of [...wrappers]) if (!w.open && (!target || w.addr === target)) w.fail({ type: 'peer-unavailable' });
+        } else {
+          for (const w of [...wrappers]) if (!w.open) w.fail({ type: type || 'network' });
+        }
+        if (!guestOpen) { /* el peer nunca abrió: se recreará en el próximo connect */ try { guestPeer.destroy(); } catch (e) { /* ya destruido */ } guestPeer = null; waiting.length = 0; }
+      });
+      guestPeer.on('disconnected', () => { try { if (guestPeer && !guestPeer.destroyed) guestPeer.reconnect(); } catch (e) { /* sin red */ } });
+    }
+
+    return {
+      listen(addr, h) {
+        let peer;
+        try { peer = new Peer(addr, PEER_OPTS); } catch (e) { setTimeout(() => h.onError && h.onError({ type: 'peer-create', message: String(e) }), 0); return { close() {} }; }
+        peer.on('open', () => { if (h.onOpen) h.onOpen(); });
+        peer.on('connection', (dc) => {
+          const w = makeWrap(); w.attach(dc);
+          if (h.onConnection) h.onConnection(w);
+        });
+        peer.on('error', (e) => { if (h.onError) h.onError({ type: e && e.type, message: e && e.message }); });
+        // El servidor de señalización puede cortar al host: reconectar para que los nuevos aún puedan entrar.
+        peer.on('disconnected', () => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) { /* sin red */ } });
+        return { close() { try { peer.destroy(); } catch (e) { /* ya destruido */ } } };
+      },
+      connect(addr) {
+        const w = makeWrap(); w.addr = addr; wrappers.add(w);
+        const go = () => {
+          if (w.failed || destroyed) return;
+          try { w.attach(guestPeer.connect(addr, { reliable: true, serialization: 'json' })); }
+          catch (e) { w.fail({ type: 'connect', message: String(e) }); }
+        };
+        ensureGuestPeer();
+        if (guestPeer && guestOpen) go(); else waiting.push(go);
+        return w;
+      },
+      dispose() {
+        destroyed = true;
+        try { if (guestPeer) guestPeer.destroy(); } catch (e) { /* ya destruido */ }
+        guestPeer = null; waiting.length = 0; wrappers.clear();
+      },
+    };
   }
 
+  // ---------------------------------------------------------------- sesión
   function waitRS() {
     return new Promise((resolve) => {
       if (window.RS) return resolve(window.RS);
@@ -137,701 +235,304 @@
     });
   }
 
-  function rot9FromCar(cs) {
-    if (!cs || !cs.rot) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    const r = cs.rot;
-    if (typeof r.get === 'function') {
-      const o = new Array(9);
-      for (let i = 0; i < 9; i++) o[i] = r.get(i);
-      return o;
+  const REJECT_TEXT = {
+    full: 'Sala llena (4 vs 4 completo)', notfound: 'No existe una sala con ese código', timeout: 'No se pudo conectar a la sala (tiempo agotado)',
+    version: 'Esa sala usa una versión incompatible del juego', code: 'El código debe tener 5 dígitos', id: 'Conexión rechazada',
+    kicked: 'Te sacaron de la sala', nohost: 'Se perdió la conexión con la sala',
+  };
+
+  function onSessionEvent(ev) {
+    switch (ev.type) {
+      case 'code': statusText = ''; break;
+      case 'status':
+        if (/^error:/.test(ev.text)) statusText = 'Error de conexión (' + ev.text.slice(6) + ')';
+        else if (ev.text === 'waiting') statusText = '';
+        break;
+      case 'joined': toast(ev.player.name + ' se unió (' + (ev.player.team ? 'naranja' : 'azul') + ')', 2.2); break;
+      case 'rejoined': toast(ev.player.name + ' volvió', 1.8); break;
+      case 'left': toast(ev.player.name + ' salió', 2); break;
+      case 'welcome':
+        closeMenu(); statusText = ''; tintOwnMesh(); resetBallSpin();
+        toast(ev.rejoined ? 'Reconectado a la sala' : 'Conectado a la sala', 2);
+        syncHostServices();
+        break;
+      case 'hostLost': statusText = 'El host se fue… reconectando'; toast('El host se desconectó: buscando nuevo host…', 3); break;
+      case 'promoted':
+        statusText = ''; tintOwnMesh();
+        try { if (rsRef.refreshState) rsRef.refreshState(); } catch (e) { /* sin estado */ }
+        toast('Ahora tú llevas la partida', 3); syncHostServices();
+        break;
+      case 'rejected':
+      case 'ended': {
+        const why = ev.reason;
+        if (why === 'left') break;
+        statusText = REJECT_TEXT[why] || ('Desconectado (' + why + ')');
+        toast(statusText, 4); syncHostServices();
+        if (ev.type === 'rejected') hideOthers();
+        break;
+      }
+      default: break;
     }
-    if (Array.isArray(r)) return r.slice(0, 9);
-    return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    dbg(ev.type + (ev.reason ? ' ' + ev.reason : ''));
+    renderBar(true);
   }
 
-  function createMesh2(rs) {
-    if (!rs || rs.carMesh2 || !rs.carMesh || !rs.scene) return;
-    // Esperar a que el GLB del Fennec haya cargado hijos; si no, el clon sale vacío.
-    let childCount = 0;
-    rs.carMesh.traverse(function () { childCount++; });
-    if (childCount < 3) {
-      dbg('mesh2 wait model children=' + childCount);
+  function setupServices() {
+    ensureHud();
+    if (!uiTimer) {
+      // Reloj de la sesión: timeouts, latidos y refresco del HUD. (En pestañas ocultas el navegador lo frena a ~1 Hz: basta.)
+      uiTimer = setInterval(() => {
+        if (!sess) return;
+        const t = now();
+        try {
+          sess.update(t);
+          if (sess.role === 'guest' && sess.phase === 'playing' && (document.hidden || t - lastCtlSend > 250)) { sess.sendControls(NEUTRAL); lastCtlSend = t; }
+        } catch (e) { console.error('[mp] update', e); }
+        renderBar(false);
+        const dbgEl = $('mp-debug'); if (dbgEl && dbgEl.style.display !== 'none') dbg();
+      }, 50);
+    }
+  }
+
+  async function startSession(kind, code) {
+    if (sess) { try { sess.leave(); } catch (e) { /* ya cerrada */ } }
+    if (transport) { try { transport.dispose(); } catch (e) { /* ya cerrado */ } }
+    const rs = rsRef = await waitRS();
+    if (!world) world = MPWorld.createWorld(rs.Module, rs.carId, { spawns: window.RLSpawns });
+    transport = createPeerTransport();
+    ownTinted = false; statusText = '';
+    sess = MPSession.createSession({
+      transport, world, name: username || 'Jugador', clock: now, emit: onSessionEvent,
+      contain: (id, pos) => rs.containCar(id, pos),
+    });
+    window.__mp.session = sess;
+    installHooks(rs);
+    setupServices();
+    if (kind === 'host') {
+      sess.host();
+      closeMenu();
+      statusText = 'Creando sala…';
+    } else {
+      statusText = 'Conectando…';
+      if (!sess.join(code)) return;
+    }
+    syncRole();
+    renderBar(true);
+  }
+
+  function syncRole() { window.__mpRole = sess && sess.active ? sess.role : null; }
+
+  /** Servicios que dependen de ser host: el reloj en segundo plano. */
+  function syncHostServices() {
+    syncRole();
+    const needBg = !!(sess && sess.active && sess.role === 'host');
+    if (needBg && !bg) startBg(); else if (!needBg && bg) stopBg();
+  }
+  function startBg() {
+    // Con la pestaña oculta el navegador detiene requestAnimationFrame (y la física con él). Un Worker no se frena:
+    // su reloj empuja el mismo `frame()` del juego (sin dibujar) para que la partida siga viva para los invitados.
+    try {
+      const src = 'let t=0;onmessage=function(e){if(e.data==="go"){if(!t)t=setInterval(function(){postMessage(0)},8)}else{clearInterval(t);t=0}}';
+      const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      bg = new Worker(url);
+      bg.onmessage = () => { if (document.hidden && typeof window.__rsBgFrame === 'function') { try { window.__rsBgFrame(performance.now()); } catch (e) { console.error('[mp] bg', e); } } };
+      bg.postMessage('go');
+    } catch (e) { bg = null; console.warn('[mp] sin reloj en segundo plano:', e); }
+  }
+  function stopBg() { try { if (bg) { bg.postMessage('stop'); bg.terminate(); } } catch (e) { /* ya cerrado */ } bg = null; }
+
+  // ---------------------------------------------------------------- hooks del juego
+  function chain(hooks, name, fn) {
+    let user = hooks[name] || null;
+    Object.defineProperty(hooks, name, {
+      configurable: true, enumerable: true,
+      get() { return function (a, b) { if (user) user(a, b); fn(a, b); }; },
+      set(v) { user = v; },
+    });
+  }
+  function installHooks(rs) {
+    if (hooksInstalled) return;
+    hooksInstalled = true;
+    // Todo se encadena con accesores: lo que otros modos asignen a RS.hooks.* se ejecuta ANTES y no nos pisa.
+    chain(rs.hooks, 'controls', (ctl) => {
+      if (!sess || !sess.active) return;
+      const t = now();
+      if (sess.role === 'host') sess.applyControls(t);
+      else if (sess.role === 'guest' && sess.phase === 'playing') {
+        // Pulsaciones cortas (un toque de salto) no deben perderse entre envíos: se "enganchan" hasta el próximo paquete.
+        if (ctl.jump) latch.jump = true;
+        if (ctl.boost) latch.boost = true;
+        if (t - lastCtlSend >= 16) {
+          lastCtlSend = t;
+          const c = document.hidden ? NEUTRAL : { throttle: ctl.throttle, steer: ctl.steer, pitch: ctl.pitch, yaw: ctl.yaw, roll: ctl.roll, jump: ctl.jump || latch.jump, boost: ctl.boost || latch.boost, handbrake: ctl.handbrake };
+          latch.jump = latch.boost = false;
+          sess.sendControls(c);
+        }
+      }
+    });
+    chain(rs.hooks, 'tick', () => { if (sess && sess.role === 'host') sess.tick(); });
+    chain(rs.hooks, 'kickoff', () => { if (sess && sess.role === 'host') sess.placeAll(); });
+    chain(rs.hooks, 'frame', (dt) => { if (sess && sess.active) drawFrame(rs, dt); });
+  }
+
+  // ---------------------------------------------------------------- dibujado
+  let _q = null;
+  const Q = { a: [], b: [], o: [] };   // por slot
+  const _p = { x: 0, y: 0, z: 0 }, _pb = { x: 0, y: 0, z: 0 };
+  const _camPos = [0, 0, 0], _camFwd = [1, 0, 0], _camBall = [0, 0, 0];
+  const tmpC = {};
+  let ballQ = null, ballOmega = null, ballDq = null, lastDrawT = 0;
+  function ensureThree(rs) {
+    if (_q) return;
+    const T = rs.THREE;
+    _q = new T.Quaternion();
+    for (let i = 0; i < 8; i++) { Q.a[i] = new T.Quaternion(); Q.b[i] = new T.Quaternion(); Q.o[i] = new T.Quaternion(); }
+    ballQ = new T.Quaternion(); ballOmega = new T.Vector3(); ballDq = new T.Quaternion();
+  }
+  function resetBallSpin() { if (ballQ) ballQ.set(0, 0, 0, 1); }
+
+  function modelReady(rs) { let n = 0; rs.carMesh.traverse(() => { n++; }); return n >= 3; }
+  function tint(mesh, team) {
+    mesh.traverse((o) => {
+      if (o.isMesh && o.material) {
+        if (!o.__mpOwnMat) { o.material = o.material.clone(); o.__mpOwnMat = true; }
+        if (o.material.color) o.material.color.setHex(TEAM_MESH[team]);
+      }
+    });
+  }
+  function tintOwnMesh() {
+    // Mi coche conserva su aspecto azul de siempre; solo se tiñe si me toca el equipo naranja.
+    if (!rsRef || !sess || !sess.me || ownTinted) return;
+    if (sess.me.team === 1) { tint(rsRef.carMesh, 1); ownTinted = true; }
+  }
+  function meshFor(rs, slot, team) {
+    let m = meshes.get(slot);
+    if (m) { if (m.__team !== team) { tint(m, team); m.__team = team; } return m; }
+    if (!modelReady(rs)) return null;
+    m = meshPool.pop();
+    if (!m) { m = rs.carMesh.clone(true); m.name = 'mpCar'; rs.scene.add(m); }
+    tint(m, team); m.__team = team; m.visible = true;
+    meshes.set(slot, m);
+    return m;
+  }
+  function dropMesh(slot) {
+    const m = meshes.get(slot); if (!m) return;
+    m.visible = false; meshes.delete(slot); meshPool.push(m);
+  }
+  function hideOthers() { for (const s of [...meshes.keys()]) dropMesh(s); }
+  function placeMesh(rs, mesh, x, y, z, rot9OrQuat) {
+    rs.rsToThreeInto(x, y, z, _p);
+    mesh.position.set(_p.x, _p.y, _p.z);
+    if (rot9OrQuat) mesh.quaternion.copy(rot9OrQuat);
+  }
+
+  function drawFrame(rs, dt) {
+    ensureThree(rs);
+    const roster = sess.roster, me = sess.me;
+    if (!me) return;
+    // coches que ya no están en la sala
+    for (const s of [...meshes.keys()]) { const p = roster.bySlot(s); if (!p || p.id === me.id) dropMesh(s); }
+    if (sess.role === 'host') {
+      // El juego ya dibuja pelota, mi coche y cámara desde su propia física; yo dibujo a los demás.
+      for (const p of roster.list()) {
+        if (p.id === me.id) continue;
+        const mesh = meshFor(rs, p.slot, p.team);
+        if (!mesh) continue;
+        if (!world.read(p.slot, tmpC)) { mesh.visible = false; continue; }
+        mesh.visible = true;
+        rs.rsRotToThreeQuat(tmpC.rot, _q);
+        placeMesh(rs, mesh, tmpC.x, tmpC.y, tmpC.z, _q);
+      }
       return;
     }
-    try {
-      const mesh2 = rs.carMesh.clone(true);
-      mesh2.name = 'carMesh2';
-      mesh2.traverse(function (o) {
-        if (o.isMesh && o.material) {
-          o.material = o.material.clone();
-          if (o.material.color) o.material.color.setHex(0x2a6fd6);
-          o.material.transparent = true;
-          o.material.opacity = 0.5;
-          o.material.depthWrite = false;
-        }
-      });
-      rs.scene.add(mesh2);
-      rs.carMesh2 = mesh2;
-      dbg('mesh2 created children=' + childCount);
-    } catch (e) {
-      dbg('mesh2 clone fail: ' + e.message);
-    }
-  }
-
-  function ensureSecondCar(rs) {
-    if (!rs || !rs.Module) return null;
-    if (rs.carId2 == null) {
-      try {
-        const id = rs.Module.addCar(1);
-        { const q = window.RLSpawns ? window.RLSpawns.spawnPose(1, 0) : { x: 0, y: 2560, z: 100, yaw: Math.PI }; rs.Module.setCarPose(id, q.x, q.y, q.z, q.yaw, 0, 0, 0); }
-        try { rs.Module.setCarBoost(id, 100); } catch (e) {}
-        rs.carId2 = id;
-        window.__mpCarId2 = id;
-        dbg('carId2=' + id);
-      } catch (e) {
-        dbg('addCar fail: ' + e.message);
-        return null;
-      }
-    }
-    createMesh2(rs);
-    return rs.carId2;
-  }
-
-  // Formato mínimo: ['c', thr100, str100, pitch100, yaw100, roll100, jump, boost, hb]
-  function packControlsMsg(ctl) {
-    const t = ctl ? (+ctl.throttle || 0) : 0;
-    const s = ctl ? (+ctl.steer || 0) : 0;
-    const p = ctl ? (+ctl.pitch || 0) : 0;
-    const y = ctl ? (+ctl.yaw || 0) : 0;
-    const r = ctl ? (+ctl.roll || 0) : 0;
-    return [
-      'c',
-      Math.round(t * 100),
-      Math.round(s * 100),
-      Math.round(p * 100),
-      Math.round(y * 100),
-      Math.round(r * 100),
-      ctl && ctl.jump ? 1 : 0,
-      ctl && ctl.boost ? 1 : 0,
-      ctl && ctl.handbrake ? 1 : 0,
-    ];
-  }
-
-  function unpackControlsMsg(data) {
-    // Array corto ['c', ...]
-    if (Array.isArray(data) && data[0] === 'c') {
-      return {
-        throttle: (+data[1] || 0) / 100,
-        steer: (+data[2] || 0) / 100,
-        pitch: (+data[3] || 0) / 100,
-        yaw: (+data[4] || 0) / 100,
-        roll: (+data[5] || 0) / 100,
-        jump: !!data[6],
-        boost: !!data[7],
-        handbrake: !!data[8],
-      };
-    }
-    // Objeto legacy
-    if (data && typeof data === 'object') {
-      if (Array.isArray(data.c)) {
-        const a = data.c;
-        return {
-          throttle: +a[0] || 0, steer: +a[1] || 0, pitch: +a[2] || 0, yaw: +a[3] || 0, roll: +a[4] || 0,
-          jump: !!a[5], boost: !!a[6], handbrake: !!a[7],
-        };
-      }
-      if (data.type === 'controls') {
-        return {
-          throttle: +data.throttle || 0,
-          steer: +data.steer || 0,
-          pitch: +data.pitch || 0,
-          yaw: +data.yaw || 0,
-          roll: +data.roll || 0,
-          jump: !!data.jump,
-          boost: !!data.boost,
-          handbrake: !!data.handbrake,
-        };
-      }
-    }
-    return { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false };
-  }
-
-  function packState(rs) {
-    try {
-      const s = rs.getState();
-      if (!s || !s.carPos || !s.ballPos) return null;
-      ensureSecondCar(rs);
-
-      let c1 = [0, 2560, 17, 0, 0, 0, 0, 1];
-      let r1 = [-1, 0, 0, 0, -1, 0, 0, 0, 1];
-      if (rs.carId2 != null) {
-        const cs = rs.Module.getCarState(rs.carId2);
-        if (cs && cs.pos) {
-          c1 = [cs.pos.x, cs.pos.y, cs.pos.z, cs.vel.x, cs.vel.y, cs.vel.z, cs.boost || 0, cs.isOnGround ? 1 : 0];
-          r1 = rot9FromCar(cs);
-        }
-      }
-
-      const r0src = s.carRot;
-      const r0 = r0src && r0src.length
-        ? [r0src[0], r0src[1], r0src[2], r0src[3], r0src[4], r0src[5], r0src[6], r0src[7], r0src[8]]
-        : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-      const v0 = s.carVel || { x: 0, y: 0, z: 0 };
-      const bv = s.ballVel || { x: 0, y: 0, z: 0 };
-
-      return {
-        t: performance.now(),
-        b: [s.ballPos.x, s.ballPos.y, s.ballPos.z, bv.x || 0, bv.y || 0, bv.z || 0],
-        c0: [s.carPos.x, s.carPos.y, s.carPos.z, v0.x || 0, v0.y || 0, v0.z || 0, s.boost || 0, s.isOnGround ? 1 : 0],
-        r0: r0,
-        c1: c1,
-        r1: r1,
-      };
-    } catch (e) {
-      dbg('packState err: ' + e.message);
-      return null;
-    }
-  }
-
-  function applyMeshes(rs, data) {
-    if (!data || !rs) return;
-    ensureQuats(rs.THREE);
-    if (!_q0) return;
-    if (!rs.carMesh2) createMesh2(rs);
-
-    if (data.b && rs.ball) {
-      rs.rsToThreeInto(data.b[0], data.b[1], data.b[2], _pb);
+    if (sess.role !== 'guest' || (sess.phase !== 'playing' && sess.phase !== 'electing')) return;
+    const smp = sess.interp.sample(now());
+    if (!smp) return;
+    const a = smp.a, b = smp.b, t = smp.t;
+    const T = rs.THREE;
+    // pelota
+    if (rs.ball) {
+      const A = a.ball, B = b.ball;
+      rs.rsToThreeInto(A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t, A.z + (B.z - A.z) * t, _pb);
       rs.ball.position.set(_pb.x, _pb.y, _pb.z);
+      // giro visual: se integra la velocidad angular del estado (igual que hace el bucle principal en solitario)
+      const ddt = Math.min(0.05, Math.max(0, dt));
+      ballOmega.set(B.wx, B.wz, -B.wy);
+      const h = 0.5 * ddt;
+      ballDq.set(ballOmega.x * h, ballOmega.y * h, ballOmega.z * h, 0).multiply(ballQ);
+      ballQ.set(ballQ.x + ballDq.x, ballQ.y + ballDq.y, ballQ.z + ballDq.z, ballQ.w + ballDq.w).normalize();
+      rs.ball.quaternion.copy(ballQ);
     }
-    if (data.c0 && rs.carMesh) {
-      rs.rsToThreeInto(data.c0[0], data.c0[1], data.c0[2], _p0);
-      rs.carMesh.position.set(_p0.x, _p0.y, _p0.z);
-      if (data.r0 && rs.rsRotToThreeQuat) {
-        rs.rsRotToThreeQuat(data.r0, _q0);
-        rs.carMesh.quaternion.copy(_q0);
+    // coches
+    let mineCar = null, mineRot = null;
+    for (const p of roster.list()) {
+      const cb = b.bySlot[p.slot];
+      if (!cb) { const mm = p.id === me.id ? rs.carMesh : meshes.get(p.slot); if (mm && p.id !== me.id) mm.visible = false; continue; }
+      const ca = a.bySlot[p.slot] || cb;
+      const mesh = p.id === me.id ? rs.carMesh : meshFor(rs, p.slot, p.team);
+      if (!mesh) continue;
+      mesh.visible = true;
+      rs.rsRotToThreeQuat(ca.rot, Q.a[p.slot]); rs.rsRotToThreeQuat(cb.rot, Q.b[p.slot]);
+      Q.o[p.slot].copy(Q.a[p.slot]).slerp(Q.b[p.slot], t);
+      const x = ca.x + (cb.x - ca.x) * t, y = ca.y + (cb.y - ca.y) * t, z = ca.z + (cb.z - ca.z) * t;
+      placeMesh(rs, mesh, x, y, z, Q.o[p.slot]);
+      if (p.id === me.id) { mineCar = { x, y, z, g: cb.ground }; mineRot = cb.rot; }
+    }
+    // cámara y HUD de mi coche
+    if (mineCar) {
+      const st = rs.getState && rs.getState();
+      const cb = b.bySlot[me.slot];
+      if (st && cb) { st.boost = cb.boost; st.isSupersonic = cb.sup; st.isOnGround = cb.ground; }
+      if (rs.updateCamera) {
+        _camPos[0] = mineCar.x; _camPos[1] = mineCar.y; _camPos[2] = mineCar.z;
+        _camFwd[0] = mineRot[0]; _camFwd[1] = mineRot[1]; _camFwd[2] = mineRot[2];
+        _camBall[0] = b.ball.x; _camBall[1] = b.ball.y; _camBall[2] = b.ball.z;
+        rs.updateCamera(rs.camera, _camPos, _camFwd, mineRot[8] || 0, _camBall, !!mineCar.g, Math.min(0.05, dt || 0.016));
       }
     }
-    if (data.c1 && rs.carMesh2) {
-      rs.rsToThreeInto(data.c1[0], data.c1[1], data.c1[2], _p1);
-      rs.carMesh2.position.set(_p1.x, _p1.y, _p1.z);
-      if (data.r1 && rs.rsRotToThreeQuat) {
-        rs.rsRotToThreeQuat(data.r1, _q1);
-        rs.carMesh2.quaternion.copy(_q1);
+  }
+
+  // ---------------------------------------------------------------- API para otros modos
+  window.__mp = {
+    session: null,
+    get active() { return !!(sess && sess.active && (sess.role === 'host' || sess.phase === 'playing' || sess.phase === 'electing')); },
+    get role() { return sess ? sess.role : null; },
+    get simulates() { return !sess || sess.role !== 'guest'; },
+    /** Jugadores de la sala: [{slot, name, team, isMe, carId (solo host), mesh}] */
+    players() {
+      if (!sess || !sess.active) return [];
+      return sess.roster.list().map((p) => ({ slot: p.slot, id: p.id, name: p.name, team: p.team, isMe: !!(sess.me && p.id === sess.me.id),
+        carId: sess.role === 'host' ? world.carOf(p.slot) : null, mesh: meshes.get(p.slot) || null }));
+    },
+    /** Etiquetas de nombre (nametags.js): todos menos yo. */
+    tagTargets() {
+      if (!sess || !sess.active || !sess.me) return [];
+      const out = [];
+      for (const p of sess.roster.list()) {
+        if (p.id === sess.me.id) continue;
+        const mesh = meshes.get(p.slot);
+        if (mesh && mesh.visible) out.push({ key: 'mp' + p.slot, name: p.name, team: p.team, mesh });
       }
-    }
-  }
-
-  function applyCamera(rs, data) {
-    if (!data || !rs.updateCamera) return;
-    let mine, rot;
-    mine = role === 'host' ? data.c0 : data.c1;
-    rot = role === 'host' ? data.r0 : data.r1;
-    if (!mine || !rot) return;
-    const now = performance.now();
-    const dt = _lastCamT ? Math.min(0.05, (now - _lastCamT) / 1000) : 0.016;
-    _lastCamT = now;
-    _camPos[0] = mine[0]; _camPos[1] = mine[1]; _camPos[2] = mine[2];
-    _camFwd[0] = rot[0]; _camFwd[1] = rot[1]; _camFwd[2] = rot[2];
-    _camBall[0] = data.b ? data.b[0] : 0;
-    _camBall[1] = data.b ? data.b[1] : 0;
-    _camBall[2] = data.b ? data.b[2] : 0;
-    rs.updateCamera(rs.camera, _camPos, _camFwd, rot[8] || 0, _camBall, !!mine[7], dt);
-  }
-
-  // Estado completo desde la física local (cuando este cliente tiene la autoridad pero dibuja mp).
-  function buildLocalState(rs) {
-    const M = rs.Module;
-    if (rs.carId2 == null) return null;
-    const b = M.getBallState(), a = M.getCarState(rs.carId), c = M.getCarState(rs.carId2);
-    if (!b || !a || !c) return null;
-    return {
-      b: [b.pos.x, b.pos.y, b.pos.z],
-      c0: [a.pos.x, a.pos.y, a.pos.z, 0, 0, 0, 0, a.isOnGround ? 1 : 0], r0: rot9FromCar(a),
-      c1: [c.pos.x, c.pos.y, c.pos.z, 0, 0, 0, 0, c.isOnGround ? 1 : 0], r1: rot9FromCar(c),
-    };
-  }
-
-  // ---- Traspaso de autoridad (host oculto -> visitante simula; el host vuelve -> la recupera) ----
-  function takeSnap(rs) {
-    const M = rs.Module;
-    ensureSecondCar(rs);
-    const b = M.getBallState();
-    const cars = [rs.carId, rs.carId2].map(function (id) {
-      const cs = M.getCarState(id), r = rot9FromCar(cs);
-      return [cs.pos.x, cs.pos.y, cs.pos.z, cs.vel.x, cs.vel.y, cs.vel.z, cs.boost || 0, Math.atan2(r[1], r[0])];
-    });
-    return { b: [b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y, b.vel.z], c: cars };
-  }
-
-  function applySnap(rs, snap) {
-    const M = rs.Module;
-    ensureSecondCar(rs);
-    if (!snap) {
-      // Sin snapshot (p. ej. el host se colgó): reconstruir posiciones desde el último estado de red.
-      if (!netState) return;
-      snap = {
-        b: [netState.b[0], netState.b[1], netState.b[2], 0, 0, 0],
-        c: [
-          [netState.c0[0], netState.c0[1], netState.c0[2], 0, 0, 0, 100, Math.atan2(netState.r0[1], netState.r0[0])],
-          [netState.c1[0], netState.c1[1], netState.c1[2], 0, 0, 0, 100, Math.atan2(netState.r1[1], netState.r1[0])],
-        ],
-      };
-    }
-    try {
-      M.setBallState(snap.b[0], snap.b[1], snap.b[2], snap.b[3], snap.b[4], snap.b[5]);
-      [rs.carId, rs.carId2].forEach(function (id, i) {
-        const c = snap.c[i];
-        M.setCarPose(id, c[0], c[1], c[2], c[7], c[3], c[4], c[5]);
-        try { M.setCarBoost(id, c[6]); } catch (e) {}
-      });
-    } catch (e) { dbg('applySnap err: ' + e.message); }
-  }
-
-  function becomeAuthority(rs, snap, why) {
-    applySnap(rs, snap);
-    remoteControls = { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false };
-    window.__mpRemoteControls = remoteControls;
-    lastPktInAt = performance.now();
-    setSim(true);
-    setTopStatus(role === 'host' ? 'Volviste a ser host' : 'Ahora tú llevas la partida (' + why + ')');
-    dbg('AUTHORITY -> me (' + role + ') ' + why);
-  }
-
-  function handOver(rs) {
-    if (!linked || !simulates || !conn) return;
-    const snap = takeSnap(rs);
-    setSim(false);
-    safeSend({ type: 'auth', owner: role === 'host' ? 'guest' : 'host', snap: snap });
-    dbg('AUTHORITY -> other');
-  }
-
-  function onVisibility() {
-    const rs = window.RS;
-    if (!rs || !linked) return;
-    if (document.hidden) {
-      handOver(rs);
-    } else if (role === 'host' && !simulates) {
-      safeSend({ type: 'reclaim' });
-    }
-  }
-
-  function safeSend(msg) {
-    if (!conn || !linked) return false;
-    try {
-      // Siempre JSON string: PeerJS a veces rompe arrays/objetos con binarypack
-      const payload = typeof msg === 'string' ? msg : JSON.stringify(msg);
-      conn.send(payload);
-      pktOut++;
-      return true;
-    } catch (e) {
-      dbg('send fail: ' + e.message);
-      return false;
-    }
-  }
-
-  function normalizeIncoming(data) {
-    if (data == null) return null;
-    if (typeof data === 'string') {
-      try { return JSON.parse(data); } catch (e) { return null; }
-    }
-    // A veces llega como objeto array-like {0:'c',1:98,...}
-    if (typeof data === 'object' && !Array.isArray(data) && data[0] === 'c') {
-      const a = [];
-      for (let i = 0; i < 9; i++) a.push(data[i]);
-      return a;
-    }
-    if (typeof data === 'object' && !Array.isArray(data) && data[0] === 's') {
-      const a = [];
-      for (let i = 0; i < 40; i++) {
-        if (data[i] === undefined) break;
-        a.push(data[i]);
-      }
-      return a;
-    }
-    return data;
-  }
-
-  function onData(raw) {
-    const data = normalizeIncoming(raw);
-    if (data == null) return;
-
-    // Controles compactos: ['c', thr100, str100, ...]
-    if (Array.isArray(data) && data[0] === 'c') {
-      if (simulates) {
-        remoteControls = unpackControlsMsg(data);
-        window.__mpRemoteControls = remoteControls;
-        pktIn++;
-        lastPktInAt = performance.now();
-      }
-      return;
-    }
-
-    // Estado compacto: ['s', ...]
-    if (Array.isArray(data) && data[0] === 's') {
-      if (!simulates) {
-        netState = unpackStateArr(data);
-        if (netState) {
-          pktIn++;
-          lastPktInAt = performance.now();
-        }
-      }
-      return;
-    }
-
-    if (typeof data !== 'object' || Array.isArray(data)) return;
-
-    if (data.type === 'auth') {
-      const rs = window.RS;
-      if (!rs) return;
-      if (data.owner === role) becomeAuthority(rs, data.snap, role === 'host' ? 'vuelta' : 'host oculto');
-      else setSim(false);
-    } else if (data.type === 'reclaim') {
-      if (simulates && window.RS) handOver(window.RS);
-    } else if (data.type === 'controls' && simulates) {
-      remoteControls = unpackControlsMsg(data);
-      window.__mpRemoteControls = remoteControls;
-      pktIn++;
-      lastPktInAt = performance.now();
-    } else if (data.type === 'state' && !simulates) {
-      if (data.s) {
-        netState = data.s;
-        pktIn++;
-        lastPktInAt = performance.now();
-      }
-    } else if (data.type === 'hello') {
-      setTopStatus(role === 'host' ? 'Visitante conectado' : 'Conectado');
-      if (data.name) remoteName = String(data.name).slice(0, 20);
-      dbg('hello from ' + (data.role || '?') + ' name=' + remoteName);
-      // Reply with our name
-      safeSend({ type: 'hello', role: role, name: username });
-    }
-  }
-
-  function unpackStateArr(a) {
-    // ['s', bx,by,bz, c0x,c0y,c0z,c0g, r0*9, c1x,c1y,c1z,c1g, r1*9]
-    if (!a || a.length < 30) return null;
-    let i = 1;
-    const b = [a[i++], a[i++], a[i++], 0, 0, 0];
-    const c0 = [a[i++], a[i++], a[i++], 0, 0, 0, 0, a[i++]];
-    const r0 = [];
-    for (let k = 0; k < 9; k++) r0.push(a[i++]);
-    const c1 = [a[i++], a[i++], a[i++], 0, 0, 0, 0, a[i++]];
-    const r1 = [];
-    for (let k = 0; k < 9; k++) r1.push(a[i++]);
-    return { t: performance.now(), b: b, c0: c0, r0: r0, c1: c1, r1: r1 };
-  }
-
-  function packStateArr(rs) {
-    try {
-      const s = rs.getState();
-      if (!s || !s.carPos || !s.ballPos) return null;
-      ensureSecondCar(rs);
-      let c1x = 0, c1y = 2560, c1z = 100, c1g = 1;
-      let r1 = [-1, 0, 0, 0, -1, 0, 0, 0, 1];
-      if (rs.carId2 != null) {
-        const cs = rs.Module.getCarState(rs.carId2);
-        if (cs && cs.pos) {
-          c1x = cs.pos.x; c1y = cs.pos.y; c1z = cs.pos.z;
-          c1g = cs.isOnGround ? 1 : 0;
-          r1 = rot9FromCar(cs);
-        }
-      }
-      const r0src = s.carRot;
-      const r0 = r0src && r0src.length
-        ? [r0src[0], r0src[1], r0src[2], r0src[3], r0src[4], r0src[5], r0src[6], r0src[7], r0src[8]]
-        : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-      const out = ['s',
-        Math.round(s.ballPos.x), Math.round(s.ballPos.y), Math.round(s.ballPos.z),
-        Math.round(s.carPos.x), Math.round(s.carPos.y), Math.round(s.carPos.z), s.isOnGround ? 1 : 0,
-      ];
-      for (let k = 0; k < 9; k++) out.push(+Number(r0[k]).toFixed(3));
-      out.push(Math.round(c1x), Math.round(c1y), Math.round(c1z), c1g);
-      for (let k = 0; k < 9; k++) out.push(+Number(r1[k]).toFixed(3));
       return out;
-    } catch (e) {
-      return null;
-    }
-  }
+    },
+    controlsOf(slot) { return sess ? sess.controlsOf(slot) : null; },
+  };
+  window.__mpRole = null;
 
-  function installRenderHook(rs) {
-    if (!rs || !rs.hooks || rs.hooks.__mpRender) return;
-    rs.hooks.__mpRender = true;
-
-    let lastCtlSend = 0;
-
-    function otherCarId() { return role === 'host' ? rs.carId2 : rs.carId; }
-
-    function mpControls(ctl) {
-      if (!linked || !conn) return;
-      if (!simulates) {
-        // Sin autoridad: enviar mis controles a quien simula
-        const now = performance.now();
-        if (now - lastCtlSend >= 16) {
-          lastCtlSend = now;
-          safeSend(packControlsMsg(ctl));
-        }
-      }
-    }
-
-    function mpFrame() {
-      if (role === 'host' && simulates) {
-        // Host con autoridad: game.js dibuja todo salvo el auto del visitante
-        if (rs.carId2 != null) {
-          ensureSecondCar(rs);
-          try {
-            ensureQuats(rs.THREE);
-            const cs = rs.Module.getCarState(rs.carId2);
-            if (cs && cs.pos && rs.carMesh2 && _q1) {
-              rs.rsToThreeInto(cs.pos.x, cs.pos.y, cs.pos.z, _p1);
-              rs.carMesh2.position.set(_p1.x, _p1.y, _p1.z);
-              if (rs.rsRotToThreeQuat) {
-                rs.rsRotToThreeQuat(rot9FromCar(cs), _q1);
-                rs.carMesh2.quaternion.copy(_q1);
-              }
-            }
-          } catch (e) { /* ignore */ }
-        }
-        return;
-      }
-      // Resto de casos: dibujar desde la física local (visitante con autoridad) o desde la red
-      try {
-        const st = simulates ? buildLocalState(rs) : netState;
-        if (st) { applyMeshes(rs, st); applyCamera(rs, st); }
-      } catch (e) { dbg('apply err: ' + e.message); }
-    }
-
-    // Se encadenan las funciones de RS.hooks.controls / RS.hooks.frame con accesores
-    // para que se ejecuten DESPUÉS de las de multijugador en vez de reemplazarlas.
-    let userControls = rs.hooks.controls || null;
-    let userFrame = rs.hooks.frame || null;
-    Object.defineProperty(rs.hooks, 'controls', {
-      configurable: true, enumerable: true,
-      get() { return function (ctl, dt) { if (userControls) userControls(ctl, dt); mpControls(ctl); }; },
-      set(fn) { userControls = fn; },
-    });
-    Object.defineProperty(rs.hooks, 'frame', {
-      configurable: true, enumerable: true,
-      get() { return function (dt, state) { if (userFrame) userFrame(dt, state); mpFrame(); }; },
-      set(fn) { userFrame = fn; },
-    });
-  }
-
-  function startLoops() {
-    stopLoops();
-
-    waitRS().then(function (rs) {
-      installRenderHook(rs);
-      ensureSecondCar(rs);
-    });
-
-    netTimer = setInterval(function () {
-      const rs = window.RS;
-      if (!rs || !linked || !conn) return;
-
-      if (simulates) {
-        ensureSecondCar(rs);
-        if (lastPktInAt && performance.now() - lastPktInAt > 600) {
-          remoteControls = { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false };
-          window.__mpRemoteControls = remoteControls;
-        }
-        const oid = role === 'host' ? rs.carId2 : rs.carId;
-        if (oid != null) {
-          const rc = remoteControls;
-          try {
-            rs.Module.setCarControls(oid, rc.throttle, rc.steer, rc.pitch, rc.yaw, rc.roll, !!rc.jump, !!rc.boost, !!rc.handbrake);
-          } catch (e) { /* ignore */ }
-        }
-        const packed = packStateArr(rs);
-        if (packed) safeSend(packed);
-        dbg(role + '(AUTH) out=' + pktOut + ' in=' + pktIn + ' thr=' + remoteControls.throttle.toFixed(2));
-      } else {
-        // Sin autoridad: controles (en cero si mi pestaña está oculta, para no dejar teclas pegadas)
-        safeSend(document.hidden ? packControlsMsg(null) : packControlsMsg(rs.ctl));
-        // Watchdog: el host dejó de enviar sin avisar (se colgó) y yo estoy visible -> tomo la partida
-        const age = lastPktInAt ? performance.now() - lastPktInAt : 0;
-        if (role === 'guest' && !document.hidden && netState && age > 2500) {
-          becomeAuthority(rs, null, 'host sin respuesta');
-        }
-        dbg(role + ' out=' + pktOut + ' in=' + pktIn + ' age=' + Math.round(age));
-      }
-
-    }, 20);
-  }
-
-  function stopLoops() {
-    if (netTimer) { clearInterval(netTimer); netTimer = null; }
-    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-  }
-
-  function wireConnection(c) {
-    conn = c;
-    linked = false;
-
-    function markOpen() {
-      if (linked) return;
-      linked = true;
-      dbg('DATA CHANNEL OPEN role=' + role);
-      safeSend({ type: 'hello', role: role, name: username });
-      closeMenu();
-      if (role === 'host') {
-        setTopStatus('Visitante conectado — ¡a jugar!');
-      } else {
-        showTopBar('<span>Conectado al host · ' + (username || '') + '</span><span data-mp-status>· jugando</span>');
-      }
-      waitRS().then(function (rs) {
-        ensureSecondCar(rs);
-        setTimeout(function () { createMesh2(rs); }, 1500);
-        setTimeout(function () { createMesh2(rs); }, 4000);
-        startLoops();
-      });
-    }
-
-    c.on('data', onData);
-    c.on('open', markOpen);
-    if (c.open) markOpen();
-
-    c.on('close', function () {
-      linked = false;
-      stopLoops();
-      setTopStatus('Conexión cerrada');
-      dbg('connection closed');
-      conn = null;
-    });
-    c.on('error', function (err) {
-      dbg('conn error: ' + (err.type || err.message || err));
-      setTopStatus('Error de conexión');
-    });
-  }
-
-  function makeRoomCode() {
-    return String(10000 + Math.floor(Math.random() * 90000));
-  }
-
-  function peerIdFromCode(code) {
-    return 'rp' + String(code).replace(/\D/g, '').slice(0, 5);
-  }
-
-  function startHost() {
-    // Preferir sistema 4v4 si está cargado
-    if (typeof window.__getMP4 === 'function') {
-      const mp = window.__getMP4();
-      closeMenu();
-      mp.startHost();
-      return;
-    }
-    role = 'host';
-    setSim(true);
-    window.__mpRole = 'host';
-    const code = makeRoomCode();
-    roomId = code;
-    closeMenu();
-    ensureHud();
-    const roomType = isPublicRoom ? 'Pública' : 'Privada';
-    showTopBar(
-      '<span style="opacity:.75">' + roomType + '</span>' +
-      '<span style="font:700 22px ui-monospace,monospace;letter-spacing:.2em;color:#7dffc8">' + code + '</span>' +
-      '<span style="opacity:.75">' + (username || '') + '</span>' +
-      '<span data-mp-status style="opacity:.85">Creando sala…</span>',
-      code
-    );
-    dbg('starting host code=' + code + ' public=' + isPublicRoom + ' user=' + username);
-
-    waitRS().then(function (rs) {
-      ensureSecondCar(rs);
-      setTimeout(function () { createMesh2(rs); }, 2000);
-    });
-
-    function tryHost(attempt) {
-      const useCode = attempt === 0 ? code : makeRoomCode();
-      if (attempt > 0) {
-        roomId = useCode;
-        showTopBar(
-          '<span style="opacity:.75">Código</span>' +
-          '<span style="font:700 22px ui-monospace,monospace;letter-spacing:.2em;color:#7dffc8">' + useCode + '</span>' +
-          '<span data-mp-status>Reintentando…</span>',
-          useCode
-        );
-      }
-      if (peer) { try { peer.destroy(); } catch (_) {} }
-      const pid = peerIdFromCode(useCode);
-      dbg('peer id=' + pid + ' attempt=' + attempt);
-      peer = new Peer(pid, PEER_OPTS);
-      peer.on('open', function (id) {
-        dbg('host peer open: ' + id);
-        setTopStatus('Esperando visitante…');
-      });
-      peer.on('connection', function (c) {
-        dbg('incoming connection');
-        if (conn) { try { c.close(); } catch (_) {} return; }
-        wireConnection(c);
-      });
-      peer.on('error', function (err) {
-        dbg('host peer error: ' + (err.type || err.message));
-        if (err && err.type === 'unavailable-id' && attempt < 6) {
-          tryHost(attempt + 1);
-          return;
-        }
-        setTopStatus('Error: ' + (err.type || err.message));
-      });
-    }
-    tryHost(0);
-  }
-
-  function startGuest(code) {
-    code = String(code || '').replace(/\D/g, '').slice(0, 5);
-    if (code.length !== 5) {
-      alert('Código de 5 dígitos');
-      return;
-    }
-    // Preferir sistema 4v4 si está cargado
-    if (typeof window.__getMP4 === 'function') {
-      const mp = window.__getMP4();
-      closeMenu();
-      mp.startGuest(code);
-      return;
-    }
-    role = 'guest';
-    setSim(false);
-    window.__mpRole = 'guest';
-    ensureHud();
-    showTopBar(
-      '<span>Conectando a </span>' +
-      '<span style="font:700 18px ui-monospace,monospace;letter-spacing:.15em">' + code + '</span>' +
-      '<span data-mp-status>…</span>'
-    );
-    dbg('guest connecting to ' + code);
-
-    waitRS().then(function (rs) {
-      ensureSecondCar(rs);
-      setTimeout(function () { createMesh2(rs); }, 2000);
-    });
-
-    if (peer) { try { peer.destroy(); } catch (_) {} }
-    peer = new Peer(PEER_OPTS);
-    peer.on('open', function (myId) {
-      dbg('guest peer open: ' + myId + ' -> ' + peerIdFromCode(code));
-      const c = peer.connect(peerIdFromCode(code), { reliable: true, serialization: 'json' });
-      wireConnection(c);
-    });
-    peer.on('error', function (err) {
-      dbg('guest peer error: ' + (err.type || err.message));
-      setTopStatus('Error: ' + (err.type || err.message));
-    });
-  }
-
+  // ---------------------------------------------------------------- menús
   // Diálogo propio (mismo aspecto que el resto de la UI) en lugar del prompt()/alert() nativo. def === null → solo aviso.
   function rlAsk(msg, def, done) {
-    const old = document.getElementById('rl-ask'); if (old) old.remove();
-    const w = document.createElement('div'); w.id = 'rl-ask';
-    const card = document.createElement('div'); card.className = 'mmp-card';
-    const head = document.createElement('div'); head.className = 'mmp-head'; const h = document.createElement('h2'); h.textContent = def === null ? 'Aviso' : 'Usuario'; head.appendChild(h);
-    const body = document.createElement('div'); body.className = 'mmp-body';
-    const p = document.createElement('div'); p.className = 'mmp-ask-msg'; p.textContent = msg; body.appendChild(p);
+    const old = $('rl-ask'); if (old) old.remove();
+    const w = el('div'); w.id = 'rl-ask';
+    const card = el('div'); card.className = 'mmp-card';
+    const head = el('div'); head.className = 'mmp-head'; const h = el('h2', '', def === null ? 'Aviso' : 'Usuario'); head.appendChild(h);
+    const body = el('div'); body.className = 'mmp-body';
+    const p = el('div', '', msg); p.className = 'mmp-ask-msg'; body.appendChild(p);
     let inp = null;
-    if (def !== null) { inp = document.createElement('input'); inp.type = 'text'; inp.maxLength = 20; inp.value = def; inp.setAttribute('aria-label', msg); body.appendChild(inp); }
-    const act = document.createElement('div'); act.className = 'mmp-actions mmp-ask-act';
-    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'primary'; ok.textContent = 'OK'; act.appendChild(ok);
-    if (def !== null) { const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancelar'; no.onclick = function () { close(null); }; act.appendChild(no); }
+    if (def !== null) { inp = el('input'); inp.type = 'text'; inp.maxLength = 20; inp.value = def; inp.setAttribute('aria-label', msg); body.appendChild(inp); }
+    const act = el('div'); act.className = 'mmp-actions mmp-ask-act';
+    const ok = el('button', '', 'OK'); ok.type = 'button'; ok.className = 'primary'; act.appendChild(ok);
+    if (def !== null) { const no = el('button', '', 'Cancelar'); no.type = 'button'; no.onclick = function () { close(null); }; act.appendChild(no); }
     body.appendChild(act); card.append(head, body); w.appendChild(card); document.body.appendChild(w);
     function close(v) { w.remove(); window.removeEventListener('keydown', key, true); if (done) done(v); }
     function key(e) { if (e.code === 'Enter' || e.code === 'NumpadEnter') { close(inp ? inp.value : ''); e.preventDefault(); e.stopPropagation(); } else if (e.code === 'Escape') { close(null); e.preventDefault(); e.stopPropagation(); } }
@@ -839,150 +540,83 @@
     ok.onclick = function () { close(inp ? inp.value : ''); };
     if (inp) { inp.focus(); inp.select(); }
   }
-
+  function saveName(v) { username = MPCore.cleanName(v, ''); try { localStorage.setItem('rp-username', username); } catch (e) { /* sin almacenamiento */ } }
   function ensureUsername(cb) {
-    if (username && username.trim().length >= 2) {
-      if (cb) cb();
-      return;
-    }
+    if (username && username.trim().length >= 2) { if (cb) cb(); return; }
     rlAsk('Elige un nombre de usuario (se guardará permanentemente):', username || '', function (name) {
-      if (name && name.trim().length >= 2) {
-        username = name.trim().slice(0, 20);
-        localStorage.setItem('rp-username', username);
-        if (cb) cb();
-      } else if (name !== null) {
-        rlAsk('Necesitas un nombre de al menos 2 caracteres.', null);
-      }
+      if (name && name.trim().length >= 2) { saveName(name); if (cb) cb(); }
+      else if (name !== null) rlAsk('Necesitas un nombre de al menos 2 caracteres.', null);
     });
   }
 
-  function fetchCountry(cb) {
-    if (myCountry) { if (cb) cb(); return; }
-    fetch('https://ipapi.co/json/')
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        myCountry = j.country_name || j.country || '??';
-        myCountryCode = (j.country_code || '').toUpperCase();
-        if (cb) cb();
-      })
-      .catch(function () {
-        myCountry = '??';
-        myCountryCode = '';
-        if (cb) cb();
-      });
-  }
-
-  function countryFlag(code) {
-    if (!code || code.length !== 2) return '🏳️';
-    return String.fromCodePoint(...[...code.toUpperCase()].map(c => 0x1F1E6 - 65 + c.charCodeAt(0)));
-  }
-
-  function closeMatchPanel() {
-    const p = document.getElementById('mp-match-panel');
-    if (p) p.remove();
-  }
-
+  function closeMatchPanel() { const p = $('mp-match-panel'); if (p) p.remove(); }
   function openMatchPanel() {
     closeMatchPanel();
     ensureUsername(function () {
-      fetchCountry(function () {
-        const panel = document.createElement('div');
-        panel.id = 'mp-match-panel';
-        panel.innerHTML =
-          '<div class="mmp-card">' +
-          '  <div class="mmp-head"><h2>Multijugador 4v4</h2><button type="button" class="mmp-close" aria-label="Cerrar">×</button></div>' +
-          '  <div class="mmp-body">' +
-          '    <div class="mmp-user">' +
-          '      <input id="mmp-username" type="text" maxlength="20" value="' + (username || '').replace(/"/g, '&quot;') + '" placeholder="Nombre de usuario" />' +
-          '      <button type="button" id="mmp-save-user">Guardar</button>' +
-          '    </div>' +
-          '    <div class="mmp-sec">' +
-          '      <div class="mmp-sec-title">Crear partida</div>' +
-          '      <div class="mmp-actions">' +
-          '        <button type="button" class="primary" id="mmp-create-public">Pública</button>' +
-          '        <button type="button" id="mmp-create-private">Privada</button>' +
-          '      </div>' +
-          '    </div>' +
-          '    <div class="mmp-sec">' +
-          '      <div class="mmp-sec-title">Partidas públicas en curso</div>' +
-          '      <ul class="mmp-list" id="mmp-list"><li class="mmp-empty">Buscando partidas…</li></ul>' +
-          '      <button type="button" id="mmp-refresh" style="margin-top:6px;width:100%">Actualizar lista</button>' +
-          '    </div>' +
-          '    <div class="mmp-sec">' +
-          '      <div class="mmp-sec-title">Unirse con código (privada)</div>' +
-          '      <div class="mmp-code-row">' +
-          '        <input id="mmp-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="CÓDIGO" autocomplete="off" />' +
-          '        <button type="button" id="mmp-join-code">Unirse</button>' +
-          '      </div>' +
-          '    </div>' +
-          '  </div>' +
-          '</div>';
-        document.body.appendChild(panel);
+      const panel = el('div'); panel.id = 'mp-match-panel';
+      const card = el('div'); card.className = 'mmp-card';
+      const head = el('div'); head.className = 'mmp-head';
+      head.appendChild(el('h2', '', 'Multijugador'));
+      const x = el('button', '', '×'); x.type = 'button'; x.className = 'mmp-close'; x.setAttribute('aria-label', 'Cerrar'); x.onclick = closeMatchPanel; head.appendChild(x);
+      const body = el('div'); body.className = 'mmp-body';
 
-        panel.querySelector('.mmp-close').onclick = closeMatchPanel;
-        panel.addEventListener('click', function (e) { if (e.target === panel) closeMatchPanel(); });
+      const user = el('div'); user.className = 'mmp-user';
+      const nameIn = el('input'); nameIn.type = 'text'; nameIn.maxLength = 20; nameIn.value = username; nameIn.placeholder = 'Nombre de usuario';
+      const save = el('button', '', 'Guardar'); save.type = 'button';
+      const msg = el('div', 'font-size:.85em;min-height:1.2em;opacity:.8;margin-top:.3em', '');
+      save.onclick = function () {
+        const v = MPCore.cleanName(nameIn.value, '');
+        if (v.length >= 2) { saveName(v); nameIn.value = username; msg.textContent = 'Nombre guardado: ' + username; } else msg.textContent = 'Mínimo 2 caracteres.';
+      };
+      user.append(nameIn, save); body.append(user, msg);
 
-        panel.querySelector('#mmp-save-user').onclick = function () {
-          const v = panel.querySelector('#mmp-username').value.trim().slice(0, 20);
-          if (v.length >= 2) {
-            username = v;
-            localStorage.setItem('rp-username', username);
-            alert('Nombre guardado: ' + username);
-          } else {
-            alert('Mínimo 2 caracteres.');
-          }
-        };
+      function section(title) { const s = el('div'); s.className = 'mmp-sec'; const t = el('div', '', title); t.className = 'mmp-sec-title'; s.appendChild(t); body.appendChild(s); return s; }
+      const sc = section('Crear partida (hasta 4 vs 4)');
+      const acts = el('div'); acts.className = 'mmp-actions';
+      const pub = el('button', '', 'Pública'); pub.type = 'button'; pub.className = 'primary';
+      const priv = el('button', '', 'Privada'); priv.type = 'button';
+      const create = (isPub) => { saveName(nameIn.value.length >= 2 ? nameIn.value : username); isPublicRoom = isPub; closeMatchPanel(); startSession('host'); };
+      pub.onclick = () => create(true); priv.onclick = () => create(false);
+      acts.append(pub, priv); sc.appendChild(acts);
 
-        panel.querySelector('#mmp-create-public').onclick = function () {
-          isPublicRoom = true;
-          closeMatchPanel();
-          startHost();
-        };
-        panel.querySelector('#mmp-create-private').onclick = function () {
-          isPublicRoom = false;
-          closeMatchPanel();
-          startHost();
-        };
+      const sl = section('Partidas públicas en curso');
+      const ul = el('ul'); ul.className = 'mmp-list';
+      const li = el('li', '', ''); li.className = 'mmp-empty'; li.innerHTML = ''; li.append('No hay servidor de listado de partidas.', document.createElement('br'), 'Las partidas muestran su código en la barra superior: compártelo para que entren.', document.createElement('br'), 'Cada sala admite hasta 8 jugadores (4 por equipo).');
+      ul.appendChild(li); sl.appendChild(ul);
 
-        panel.querySelector('#mmp-join-code').onclick = function () {
-          const code = panel.querySelector('#mmp-code').value;
-          closeMatchPanel();
-          startGuest(code);
-        };
-        panel.querySelector('#mmp-code').addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') {
-            closeMatchPanel();
-            startGuest(panel.querySelector('#mmp-code').value);
-          }
-        });
+      const sj = section('Unirse con código');
+      const row = el('div'); row.className = 'mmp-code-row';
+      const code = el('input'); code.type = 'text'; code.inputMode = 'numeric'; code.pattern = '[0-9]*'; code.maxLength = 5; code.placeholder = 'CÓDIGO'; code.autocomplete = 'off';
+      const join = el('button', '', 'Unirse'); join.type = 'button';
+      const doJoin = () => {
+        const c = code.value.replace(/\D/g, '');
+        if (c.length !== 5) { msg.textContent = 'El código tiene 5 dígitos.'; return; }
+        saveName(nameIn.value.length >= 2 ? nameIn.value : username);
+        closeMatchPanel(); startSession('guest', c);
+      };
+      join.onclick = doJoin;
+      code.addEventListener('keydown', (e) => { if (e.key === 'Enter') doJoin(); });
+      row.append(code, join); sj.appendChild(row);
 
-        panel.querySelector('#mmp-refresh').onclick = function () {
-          refreshPublicList(panel.querySelector('#mmp-list'));
-        };
-
-        refreshPublicList(panel.querySelector('#mmp-list'));
-      });
+      card.append(head, body); panel.appendChild(card); document.body.appendChild(panel);
+      panel.addEventListener('click', function (e) { if (e.target === panel) closeMatchPanel(); });
     });
-  }
-
-  // Lista de partidas públicas: sin servidor de descubrimiento real se muestra vacío
-  // (las privadas usan código; las públicas generan código visible en la barra superior).
-  function refreshPublicList(ul) {
-    if (!ul) return;
-    ul.innerHTML = '<li class="mmp-empty">Hasta 8 jugadores (4 azul + 4 naranja).<br>Las salas muestran el código en la barra superior: compártelo.<br>Usa el campo de código para unirte.</li>';
   }
 
   function bindUI() {
     ensureHud();
-    const matchBtn = document.getElementById('mp-match-button');
-    if (matchBtn) matchBtn.addEventListener('click', function () { openMatchPanel(); });
-    document.addEventListener('visibilitychange', onVisibility);
+    const matchBtn = $('mp-match-button');
+    if (matchBtn) matchBtn.addEventListener('click', openMatchPanel);
+    // Al cerrar o recargar la pestaña se avisa a la sala (si no, tardarían segundos en notarlo).
+    window.addEventListener('pagehide', () => { try { if (sess && sess.active) sess.leave(); } catch (e) { /* cerrando */ } });
+    document.addEventListener('visibilitychange', () => {
+      if (!sess || !sess.active) return;
+      if (document.hidden) { if (sess.role === 'guest' && sess.phase === 'playing') sess.sendControls(NEUTRAL); }
+      else { latch.jump = latch.boost = false; lastDrawT = 0; }
+    });
     dbg('ui bound, Peer=' + (typeof Peer !== 'undefined' ? 'ok' : 'MISSING') + ', user=' + (username || '(none)'));
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindUI);
-  } else {
-    bindUI();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindUI);
+  else bindUI();
 })();

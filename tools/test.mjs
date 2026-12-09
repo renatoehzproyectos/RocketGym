@@ -4,6 +4,8 @@ const fast = process.argv.includes('--fast');
 const steps = [
   ['spawns exactos de RL', 'node', ['tests/gym/test_spawns.mjs']],
   ['reglas del gimnasio', 'node', ['tests/gym/test_rules.mjs']],
+  ['multijugador 4v4 (red simulada + .wasm)', 'node', ['tests/mp/test_mp.mjs']],
+  ['multijugador: UI + invitado real (jsdom)', 'node', ['tests/mp/test_ui.mjs']],
   ['mecánicas (guiones vs .wasm)', 'node', ['tests/trainers/test_mechanics.mjs']],
   ['tiros (puntos y goles vs .wasm)', 'node', ['tests/trainers/test_shots.mjs']],
   ['rlcoach (pytest)', 'python3', ['-m', 'pytest', 'tools/rlcoach/tests', '-q']],

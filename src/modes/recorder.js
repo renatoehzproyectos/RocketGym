@@ -74,7 +74,7 @@
     for (const pl of R.players) {
       let id = pl.carId, ctl = null;
       if (pl.kind === 'human') ctl = RS.ctl;
-      else if (pl.kind === 'human2') ctl = window.__mpRemoteControls || null;
+      else if (pl.kind === 'mp') ctl = (window.__mp && window.__mp.controlsOf(pl.slot)) || null;
       else { const bc = bots.find((x) => x.index === pl.botIndex); ctl = bc ? bc.ctl : null; id = bc && bc.id != null ? bc.id : id; }
       if (id == null) continue;
       const cs = RS.Module.getCarState(id);
@@ -132,7 +132,8 @@
     }
     const every = Math.max(1, Math.round(SIM_HZ / Math.min(Math.max(+opts.hz || 30, 5), SIM_HZ)));
     const players = [{ id: 'human', kind: 'human', carId: RS.carId, name: String(opts.playerName || 'Player'), team: 0, is_bot: false }];
-    if (window.__mpCarId2 != null) players.push({ id: 'human2', kind: 'human2', carId: window.__mpCarId2, name: 'Player 2', team: 1, is_bot: false });
+    // Multijugador (solo el host tiene la física): cada jugador remoto con su coche y su equipo real.
+    if (window.__mp && window.__mp.role === 'host') window.__mp.players().filter((q) => !q.isMe && q.carId != null).forEach((q) => players.push({ id: 'mp-' + q.slot, kind: 'mp', slot: q.slot, carId: q.carId, name: q.name, team: q.team, is_bot: false }));
     const seen = {};
     bots.forEach((b) => {
       seen[b.bot] = (seen[b.bot] || 0) + 1;
