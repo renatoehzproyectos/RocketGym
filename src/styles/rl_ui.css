@@ -348,3 +348,48 @@ body.ui-novig #rl-vig { display: none; }
 .tr-t:hover, .tr-t.sel { background: #cfe8ff; color: #0b3a70; border-color: #fff; }
 .tr-g:hover .tr-t.sel:not(:hover) { background: #cfe8ff; color: #0b3a70; border-color: #fff; }
 .tr-g .tr-t:not(.sel):not(:hover) { background: linear-gradient(180deg, rgba(14, 64, 124, .9), rgba(6, 30, 64, .95)); color: #fff; border-color: rgba(120, 190, 255, .4); }
+
+/* ================================================================ Pasada 4: proporciones reales de RL (compacto, escala con la altura visible) ================================================================ */
+#cui-root { height: 100dvh; inset: 0; --fs: clamp(11px, 2.35dvh, 17px); --row: clamp(22px, 4.3dvh, 34px); font-size: var(--fs); background: rgba(2, 8, 20, .45); }
+.cui-window { width: min(94vw, max(560px, 54vw)); height: min(92dvh, max(300px, 74dvh)); max-height: 94dvh; border: 1px solid rgba(110, 190, 255, .7);
+  background: linear-gradient(180deg, rgba(6, 36, 78, .94), rgba(3, 18, 42, .97)); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 0 40px rgba(20, 110, 220, .25), 0 20px 60px rgba(0, 0, 0, .7); }
+.cui-title { padding: calc(var(--fs) * .5) 12px 0; font-size: clamp(20px, 5.6dvh, 44px); letter-spacing: .3em; padding-left: calc(12px + .3em); line-height: 1.15; color: #eaf5ff; text-shadow: 0 0 14px rgba(90, 170, 255, .65); }
+.cui-title button { top: calc(var(--fs) * .4); right: 8px; width: 26px; height: 26px; font-size: 15px; }
+.cui-tabs { padding: calc(var(--fs) * .6) 10px calc(var(--fs) * .7); gap: 2px; }
+.cui-tab { padding: calc(var(--fs) * .38) calc(var(--fs) * 1); font-size: calc(var(--fs) * .85); letter-spacing: .08em; background: rgba(8, 44, 92, .95); border: 1px solid rgba(110, 190, 255, .5); }
+.cui-tab.active { background: #fff; color: #0a3a74; }
+.cui-hint { font-size: calc(var(--fs) * .7); padding: 1px 5px; min-width: 0; margin: 0 4px; border-radius: 3px; background: rgba(2, 10, 24, .9); }
+.cui-body { padding: 0 calc(var(--fs) * 1.6) calc(var(--fs) * .6); }
+.cui-sep { margin: calc(var(--fs) * .5) 0 calc(var(--fs) * .3); font-size: calc(var(--fs) * .85); }
+.cui-row, .cui-check, .cui-bind { min-height: var(--row); margin: 1px calc(var(--fs) * -.6); padding: 0 calc(var(--fs) * .6); align-items: center; }
+.cui-row { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--fs) * 1.2); }
+.cui-row label, .cui-check .lb { text-align: right; font-size: var(--fs); letter-spacing: .07em; color: #eaf4ff; }
+.cui-slider { width: 62%; height: calc(var(--fs) * 1.15); overflow: visible; background: linear-gradient(90deg, #1b8bff var(--p), rgba(2, 10, 24, .95) var(--p)); border: 1px solid rgba(110, 190, 255, .6); }
+.cui-val { inset: 0 auto 0 100%; margin-left: calc(var(--fs) * .8); display: flex; align-items: center; justify-content: flex-start; font-size: var(--fs); color: #fff; text-shadow: none; white-space: nowrap; }
+.cui-check { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--fs) * 1.2); padding-left: calc(var(--fs) * .6); cursor: pointer; }
+.cui-check .lb { width: auto; height: auto; background: none !important; border: 0; display: block; }
+.cui-check .lb::after { content: none !important; }
+.cui-check input:checked + span::after { content: "\2713"; }
+.cui-check input + span { width: calc(var(--fs) * 1.2); height: calc(var(--fs) * 1.2); font-size: var(--fs); line-height: 1; }
+.cui-check input:checked + span { background: #fff; color: #0a3a74; }
+.cui-bind > span { font-size: var(--fs); }
+.cui-btn { font-size: calc(var(--fs) * .9); padding: calc(var(--fs) * .4) calc(var(--fs) * 1); }
+.cui-info { font-size: calc(var(--fs) * .85); }
+.cui-footer { padding: calc(var(--fs) * .55) calc(var(--fs) * .8); gap: calc(var(--fs) * .6); }
+.cui-footer .cui-btn { padding: calc(var(--fs) * .35) calc(var(--fs) * .9); font-size: calc(var(--fs) * .85); background: rgba(8, 44, 92, .95); }
+.cui-footer .dot { width: calc(var(--fs) * .85); height: calc(var(--fs) * .85); }
+.cui-desc { font-size: calc(var(--fs) * .85); margin-left: calc(var(--fs) * .8); }
+@media (max-width: 640px), (max-height: 520px) { .cui-window { width: min(96vw, 640px); height: 92dvh; } .cui-desc { display: block; } .cui-check { padding-left: calc(var(--fs) * .6); } }
+
+/* TRAINING compacto como en RL */
+.rl-modal { font-size: clamp(11px, 2.3dvh, 16px); }
+.rl-win { width: min(92vw, max(420px, 42vw)); padding: calc(1em * .8); }
+.rl-win .w-t { font-size: clamp(18px, 5dvh, 34px); letter-spacing: .3em; padding: 0 0 .5em; text-shadow: 0 0 12px rgba(90, 170, 255, .6); }
+.rl-win .w-x { font-size: 1.2em; top: -.1em; right: 0; }
+.tr-g { gap: .4em; }
+.tr-t { padding: .6em .4em .5em; gap: .5em; }
+.tr-t.wide { min-height: clamp(70px, 17dvh, 130px); } .tr-t.small { min-height: clamp(62px, 15dvh, 112px); }
+.tr-t i, .tr-t.wide i { width: clamp(26px, 6.5dvh, 50px); height: clamp(26px, 6.5dvh, 50px); }
+.tr-t span { font-size: .9em; letter-spacing: .1em; }
+.rl-pause .rl-win.p-win { width: min(80vw, 300px); font-size: clamp(11px, 2.3dvh, 16px); }
+.rl-pi { height: clamp(24px, 5dvh, 34px); font-size: 1em; }

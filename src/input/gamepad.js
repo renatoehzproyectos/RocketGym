@@ -179,7 +179,7 @@ function uiSliderHTML(key, label, min, max, step, fmt) {
   const v = uiSet[key], pct = ((v - min) / (max - min)) * 100;
   return `<div class="cui-row"${D('uiscale')}><label>${label}</label><div class="cui-slider" style="--p:${pct}%"><input type="range" data-ui="${key}" min="${min}" max="${max}" step="${step}" value="${v}"><span class="cui-val">${fmt(v)}</span></div></div>`;
 }
-function uiCheckHTML(key, label, dk) { return `<label class="cui-check"${D(dk)}><input type="checkbox" data-ui="${key}" ${uiSet[key] ? 'checked' : ''}><span></span>${label}</label>`; }
+function uiCheckHTML(key, label, dk) { return `<label class="cui-check"${D(dk)}><span class="lb">${label}</span><input type="checkbox" data-ui="${key}" ${uiSet[key] ? 'checked' : ''}><span></span></label>`; }
 
 function updateStatus() {
   if (!statusEl) statusEl = document.getElementById('pad-status');
@@ -225,10 +225,10 @@ function camSliderHTML([key, label, min, max, step]) {
     <input type="range" data-cam="${key}" min="${min}" max="${max}" step="${step}" value="${v}"><span class="cui-val">${Number(v).toFixed(step < 1 ? 2 : 0)}</span></div></div>`;
 }
 function camCheckHTML(key, label) {
-  return `<label class="cui-check"${D(key)}><input type="checkbox" data-cam="${key}" ${cameraSettings[key] ? 'checked' : ''}><span></span>${label}</label>`;
+  return `<label class="cui-check"${D(key)}><span class="lb">${label}</span><input type="checkbox" data-cam="${key}" ${cameraSettings[key] ? 'checked' : ''}><span></span></label>`;
 }
 function checkHTML(key, label) {
-  return `<label class="cui-check"${D(key)}><input type="checkbox" data-key="${key}" ${settings[key] ? 'checked' : ''}><span></span>${label}</label>`;
+  return `<label class="cui-check"${D(key)}><span class="lb">${label}</span><input type="checkbox" data-key="${key}" ${settings[key] ? 'checked' : ''}><span></span></label>`;
 }
 
 function renderMenu() {
@@ -238,7 +238,7 @@ function renderMenu() {
   let h = '';
   if (activeTab === 'gameplay') {
     h += `<div class="cui-sep">Gameplay</div>`;
-    h += `<label class="cui-check"${D('infboost')}><input type="checkbox" data-infboost="1" ${window.RGInfBoost && window.RGInfBoost.get() ? 'checked' : ''}><span></span>Infinite Boost (B)</label>`;
+    h += `<label class="cui-check"${D('infboost')}><span class="lb">Infinite Boost (B)</span><input type="checkbox" data-infboost="1" ${window.RGInfBoost && window.RGInfBoost.get() ? 'checked' : ''}><span></span></label>`;
     h += camCheckHTML('ballCam', 'Ball Cam Default') + camCheckHTML('toggleBallCam', 'Toggle Ball Cam');
   } else if (activeTab === 'camera') {
     h += `<div class="cui-sep">Camera</div>`;
