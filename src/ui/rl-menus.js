@@ -72,13 +72,29 @@ function openTraining() {
   const small = [['AERIAL', 'ar-button', 'aerial'], ['MECHANICS', 'mech-button', 'mech'], ['GYM', 'gym-button', 'gym']].filter(([, id]) => has(id));
   const tile = ([label, id, ic], cls) => '<button class="tr-t ' + cls + '" data-id="' + id + '"><i>' + ICON[ic] + '</i><span>' + label + '</span></button>';
   const m = el('div', 'rl-modal'); m.id = 'rl-train';
-  m.innerHTML = '<div class="rl-win"><div class="w-t"><span>TRAINING</span><button class="w-x" data-x="1">&#10005;</button></div><div class="tr-g">' +
+  m.innerHTML = '<div class="rl-win"><div class="w-t"><span>TRAINING</span><button class="w-x" data-x="1" aria-label="Close">&#10005;</button></div><div class="tr-g">' +
     wide.map((t, i) => tile(t, 'wide' + (i === 0 ? ' sel' : ''))).join('') + small.map((t) => tile(t, 'small')).join('') + '</div></div>';
   m.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) { if (e.target === m) m.remove(); return; }
     if (b.dataset.x) m.remove(); else { m.remove(); press(b.dataset.id); }
   });
-  const onKey = (e) => { if (e.code === 'Escape') { m.remove(); window.removeEventListener('keydown', onKey, true); e.stopPropagation(); } };
+  const tiles = [...m.querySelectorAll('.tr-t')];
+  const setSel = (t) => { tiles.forEach((x) => x.classList.toggle('sel', x === t)); };
+  tiles.forEach((t) => { t.onmouseenter = () => setSel(t); });
+  const nearest = (dir) => {
+    const cur = m.querySelector('.tr-t.sel') || tiles[0], c = cur.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+    let best = null, bd = 1e9;
+    tiles.forEach((t) => { if (t === cur) return; const r = t.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, dx = x - cx, dy = y - cy;
+      const ok = dir === 'R' ? dx > 4 && Math.abs(dy) < c.height / 2 : dir === 'L' ? dx < -4 && Math.abs(dy) < c.height / 2 : dir === 'D' ? dy > 4 : dy < -4;
+      if (!ok) return; const d = (dir === 'R' || dir === 'L') ? Math.abs(dx) : Math.abs(dy) * 4 + Math.abs(dx); if (d < bd) { bd = d; best = t; } });
+    return best;
+  };
+  const onKey = (e) => {
+    const dir = { ArrowRight: 'R', ArrowLeft: 'L', ArrowDown: 'D', ArrowUp: 'U' }[e.code];
+    if (e.code === 'Escape') { m.remove(); window.removeEventListener('keydown', onKey, true); e.stopPropagation(); }
+    else if (dir) { const n = nearest(dir); if (n) setSel(n); e.preventDefault(); e.stopPropagation(); }
+    else if (e.code === 'Enter' || e.code === 'NumpadEnter') { const t = m.querySelector('.tr-t.sel'); if (t) { m.remove(); window.removeEventListener('keydown', onKey, true); press(t.dataset.id); } e.preventDefault(); e.stopPropagation(); }
+  };
   window.addEventListener('keydown', onKey, true);
   document.body.appendChild(m);
 }
