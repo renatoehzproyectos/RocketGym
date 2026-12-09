@@ -12,7 +12,7 @@
   (function loop() {
     requestAnimationFrame(loop);
     const RS = window.RS, g = window.__gym;
-    const on = !!(RS && g && g.state && g.state.phase !== 'menu');
+    const on = !!(RS && !document.getElementById('start-menu') && !(g && g.state && g.state.phase === 'menu'));
     if (el.classList.contains('show') !== on) el.classList.toggle('show', on);
     if (!on) return;
     let v = RS.getInfBoost && RS.getInfBoost() ? 100 : Math.max(0, Math.min(100, Math.round(RS.getState().boost)));
@@ -35,7 +35,7 @@
   (function loop() {
     requestAnimationFrame(loop);
     const RS = window.RS, g = window.__gym;
-    const show = !!(RS && g && g.state && g.state.phase !== 'menu');
+    const show = !!(RS && !document.getElementById('start-menu') && !(g && g.state && g.state.phase === 'menu'));
     if (show !== lastShow) { lastShow = show; el.classList.toggle('show', show); }
     if (!show) return;
     const on = !!RS.cam.ballCam;

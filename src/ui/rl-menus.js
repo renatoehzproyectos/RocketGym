@@ -86,7 +86,7 @@ function openTraining() {
 // ---------------------------------------------------------------- PAUSA (Esc)
 let paused = false, prevPaused = false, pauseEl = null, pSel = 0;
 const mpActive = () => !!window.__mpRole;
-function pauseItems() { return [['RESUME GAME', resume], ['OPTIONS', () => toggleMenu(true)], ['EXIT TO MAIN MENU', () => location.reload()]]; }
+function pauseItems() { return [['RESUME GAME', resume], ['RESET BALL', () => { if (window.RS) window.RS.resetBall(); resume(); }], ['OPTIONS', () => toggleMenu(true)], ['EXIT TO MAIN MENU', () => location.reload()]]; }
 function drawPause() {
   pauseEl.querySelector('.p-list').innerHTML = '';
   pauseItems().forEach(([label, fn], i) => {
@@ -109,7 +109,7 @@ function resume() {
 }
 window.addEventListener('keydown', (e) => {
   if (!paused || document.querySelector('#cui-root.open')) return;
-  if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { pSel = (pSel + (e.code === 'ArrowDown' ? 1 : 2)) % 3; drawPause(); e.preventDefault(); }
+  if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { const n = pauseItems().length; pSel = (pSel + (e.code === 'ArrowDown' ? 1 : n - 1)) % n; drawPause(); e.preventDefault(); }
   else if (e.code === 'Enter' || e.code === 'NumpadEnter') { pauseItems()[pSel][1](); e.preventDefault(); }
 });
 

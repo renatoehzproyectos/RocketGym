@@ -248,8 +248,8 @@ function drawVisualizer() {
     g.fillStyle = '#9aa7b8'; g.font = '11px system-ui'; g.textAlign = 'center';
     g.fillText(label, cx, 122);
   };
-  stick(60, out.raw.lx, out.raw.ly, 'Stick izq.');
-  stick(170, out.raw.rx, out.raw.ry, 'Stick der.');
+  stick(60, out.raw.lx, out.raw.ly, 'Left Stick');
+  stick(170, out.raw.rx, out.raw.ry, 'Right Stick');
   const bs = out.raw.buttons || [];
   for (let i = 0; i < 16; i++) {
     const x = 240 + (i % 6) * 33, y = 18 + Math.floor(i / 6) * 34;
