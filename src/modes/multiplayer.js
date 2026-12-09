@@ -712,6 +712,13 @@
   }
 
   function startHost() {
+    // Preferir sistema 4v4 si está cargado
+    if (typeof window.__getMP4 === 'function') {
+      const mp = window.__getMP4();
+      closeMenu();
+      mp.startHost();
+      return;
+    }
     role = 'host';
     setSim(true);
     window.__mpRole = 'host';
@@ -774,6 +781,13 @@
     code = String(code || '').replace(/\D/g, '').slice(0, 5);
     if (code.length !== 5) {
       alert('Código de 5 dígitos');
+      return;
+    }
+    // Preferir sistema 4v4 si está cargado
+    if (typeof window.__getMP4 === 'function') {
+      const mp = window.__getMP4();
+      closeMenu();
+      mp.startGuest(code);
       return;
     }
     role = 'guest';
@@ -876,7 +890,7 @@
         panel.id = 'mp-match-panel';
         panel.innerHTML =
           '<div class="mmp-card">' +
-          '  <div class="mmp-head"><h2>Multijugador</h2><button type="button" class="mmp-close" aria-label="Cerrar">×</button></div>' +
+          '  <div class="mmp-head"><h2>Multijugador 4v4</h2><button type="button" class="mmp-close" aria-label="Cerrar">×</button></div>' +
           '  <div class="mmp-body">' +
           '    <div class="mmp-user">' +
           '      <input id="mmp-username" type="text" maxlength="20" value="' + (username || '').replace(/"/g, '&quot;') + '" placeholder="Nombre de usuario" />' +
@@ -955,7 +969,7 @@
   // (las privadas usan código; las públicas generan código visible en la barra superior).
   function refreshPublicList(ul) {
     if (!ul) return;
-    ul.innerHTML = '<li class="mmp-empty">No hay servidor de listado de partidas.<br>Las públicas muestran el código en la barra superior: compártelo.<br>Usa el campo de código para unirte (pública o privada).</li>';
+    ul.innerHTML = '<li class="mmp-empty">Hasta 8 jugadores (4 azul + 4 naranja).<br>Las salas muestran el código en la barra superior: compártelo.<br>Usa el campo de código para unirte.</li>';
   }
 
   function bindUI() {

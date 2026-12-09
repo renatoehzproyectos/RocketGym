@@ -59,23 +59,33 @@ export function startLoop(ctx) {
     if (SIM.lockInput) { ctl.throttle = 0; ctl.steer = 0; ctl.pitch = 0; ctl.yaw = 0; ctl.roll = 0; ctl.jump = false; ctl.boost = false; ctl.handbrake = false; }
     if (HOOKS.controls) HOOKS.controls(ctl, dt);
     // Multijugador: el visitante no aplica controles locales a la física (el host es autoridad).
-    // El host aplica los suyos aquí; los del visitante se aplican desde multiplayer.js al carId2.
-    // Multijugador: 'host'/'guest' es la identidad; quien tiene la autoridad (mpSim) corre la física.
-    // La autoridad pasa al visitante si la pestaña del host se oculta (ver multiplayer.js).
-    const mpRole = window.__mpRole;
-    const mpSim = !mpRole || window.__mpSimulates !== false;
+    // Soporta 1v1 legacy (carId2) y sistema 4v4 (window.__mp4Active / __mpPhys).
+    // 'host'/'guest' es la identidad; quien tiene la autoridad (mpSim) corre la física.
+    const mp4 = window.__mp4Active;
+    const mpRole = window.__mpRole || (mp4 ? (window.__mp4IsHost ? 'host' : 'guest') : null);
+    const mpSim = !mpRole || window.__mpSimulates !== false || (mp4 && !!window.__mp4IsHost);
     if (ctl.jump && !prevJumpBtn && !SIM.paused && mpRole !== 'guest') jumpSparksFor(carId, state.curr.carPos, state.curr.carRot);
     prevJumpBtn = ctl.jump;
-    const mpDraw = !!mpRole && !(mpRole === 'host' && mpSim); // multiplayer.js dibuja meshes/cámara
+    const mpDraw = !!mpRole && !(mpRole === 'host' && mpSim);
     if (mpSim) {
-      const rc = window.__mpRemoteControls;
-      const id2 = window.__mpCarId2;
-      if (mpRole === 'guest') {
-        if (id2 != null) Module.setCarControls(id2, ctl.throttle, ctl.steer, ctl.pitch, ctl.yaw, ctl.roll, ctl.jump, ctl.boost, ctl.handbrake);
-        if (rc) Module.setCarControls(carId, rc.throttle, rc.steer, rc.pitch, rc.yaw, rc.roll, rc.jump, rc.boost, rc.handbrake);
+      if (mp4 && window.__mpPhys && window.__mpSession) {
+        // 4v4: host aplica controles de todos vía physics-adapter
+        const phys = window.__mpPhys;
+        for (const p of window.__mpSession.pm.active()) {
+          if (p.isLocal) phys.applyControls(p.id, ctl);
+          else if (p.lastControls) phys.applyControls(p.id, p.lastControls);
+        }
       } else {
-        Module.setCarControls(carId, ctl.throttle, ctl.steer, ctl.pitch, ctl.yaw, ctl.roll, ctl.jump, ctl.boost, ctl.handbrake);
-        if (mpRole === 'host' && rc && id2 != null) Module.setCarControls(id2, rc.throttle, rc.steer, rc.pitch, rc.yaw, rc.roll, rc.jump, rc.boost, rc.handbrake);
+        // Legacy 1v1
+        const rc = window.__mpRemoteControls;
+        const id2 = window.__mpCarId2;
+        if (mpRole === 'guest') {
+          if (id2 != null) Module.setCarControls(id2, ctl.throttle, ctl.steer, ctl.pitch, ctl.yaw, ctl.roll, ctl.jump, ctl.boost, ctl.handbrake);
+          if (rc) Module.setCarControls(carId, rc.throttle, rc.steer, rc.pitch, rc.yaw, rc.roll, rc.jump, rc.boost, rc.handbrake);
+        } else {
+          Module.setCarControls(carId, ctl.throttle, ctl.steer, ctl.pitch, ctl.yaw, ctl.roll, ctl.jump, ctl.boost, ctl.handbrake);
+          if (mpRole === 'host' && rc && id2 != null) Module.setCarControls(id2, rc.throttle, rc.steer, rc.pitch, rc.yaw, rc.roll, rc.jump, rc.boost, rc.handbrake);
+        }
       }
     }
 
@@ -98,8 +108,16 @@ export function startLoop(ctx) {
         containCar();
         if (HOOKS.tick) HOOKS.tick();
         if (HOOKS.record) HOOKS.record();   // recorder.js (solo lectura; exporta partidas para rlcoach)
-        // Multijugador: el 2.º auto (visitante) también debe quedar dentro de la cancha.
-        if (mpRole && window.__mpCarId2 != null) {
+        // Multijugador: coches remotos también deben quedar dentro de la cancha.
+        if (mp4 && window.__mpPhys) {
+          for (const [, cid] of window.__mpPhys.playerToCar) {
+            if (cid === carId) continue;
+            try {
+              const c2 = Module.getCarState(cid);
+              if (c2 && c2.pos) containCar(cid, c2.pos);
+            } catch (_) {}
+          }
+        } else if (mpRole && window.__mpCarId2 != null) {
           const c2 = Module.getCarState(window.__mpCarId2);
           if (c2 && c2.pos) containCar(window.__mpCarId2, c2.pos);
         }
