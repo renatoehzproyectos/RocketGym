@@ -1,6 +1,7 @@
 // Reglas mínimas de partido: gol, pelota fuera, saque inicial y banner (toast).
 // El gimnasio las extiende con SIM.holdKickoff / HOOKS.kickoff.
 import { GOAL_HALF_WIDTH, GOAL_HEIGHT } from '../config.js';
+import { spawnPose } from './spawns.js';
 
 export function createMatchFlow({ Module, carId, sim: SIM, hooks: HOOKS, state, goalExplode }) {
   const GOAL_HW = GOAL_HALF_WIDTH, GOAL_H = GOAL_HEIGHT;
@@ -17,7 +18,7 @@ export function createMatchFlow({ Module, carId, sim: SIM, hooks: HOOKS, state, 
   function kickoff() {
     if (SIM.holdKickoff) return;   // gimnasio: partido terminado (forfeit incluido) o práctica; nada reinicia el juego
     Module.resetBall();
-    Module.setCarState(carId, 0, -2560, 100, 0, 0, 0);
+    { const p = spawnPose(0, 0); Module.setCarPose(carId, p.x, p.y, p.z, p.yaw, 0, 0, 0); }   // spawn exacto de RL (el de bots/gimnasio lo recoloca en el hook)
     // Refrescar el snapshot ya: si el sim está en pausa (cuenta regresiva) no habría ticks y checkBall
     // seguiría viendo la pelota vieja dentro del arco -> gol repetido -> la cuenta se reiniciaba (3-2-3-2...).
     try { state.snapshotBoth(); } catch (e) { /* sin snapshot: queda el guard de pausa */ }

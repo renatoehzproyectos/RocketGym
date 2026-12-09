@@ -6,7 +6,6 @@
 (function () {
   const params = new URLSearchParams(location.search);
   const URL_BRIDGE = params.get('bridge') || 'ws://127.0.0.1:8765';
-  const SPOTS = [[-2048, -2560], [2048, -2560], [-256, -3840], [256, -3840], [0, -4608]];
   let loan = null;          // gimnasio: bot que conduce el auto del jugador (índice 0 del estado)
   let RS = null, manifest = null, webW = [], ws = null, catalog = [], ready = false, ticks = 0, resyncT = 0, setupId = 0;
   const pool = [];          // {id, team, mesh}
@@ -123,11 +122,15 @@
     RS.Module.setCarControls(pool[e.poolIdx].id, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]);
   }
 
+  // Spawns exactos de Rocket League (core/spawns.js). El jugador (equipo azul) ocupa el primer hueco del azul.
   function place() {
-    const n = [0, 0];
+    const S = window.RLSpawns, size = [1, 0];
+    roster.forEach(e => { size[e.team ? 1 : 0]++; });
+    const slots = [S.spawnSlots(size[0]), S.spawnSlots(size[1])], n = [1, 0];
+    { const h = S.spawnPose(0, slots[0][0]); RS.Module.setCarPose(RS.carId, h.x, h.y, h.z, h.yaw, 0, 0, 0); }
     roster.forEach(e => {
-      const p = pool[e.poolIdx], k = n[e.team]++ % SPOTS.length, s = SPOTS[k], sg = e.team ? -1 : 1;
-      RS.Module.setCarPose(p.id, s[0] * sg, s[1] * sg, 17, e.team ? -Math.PI / 2 : Math.PI / 2, 0, 0, 0);
+      const p = pool[e.poolIdx], t = e.team ? 1 : 0, q = S.spawnPose(t, slots[t][n[t]++ % slots[t].length]);
+      RS.Module.setCarPose(p.id, q.x, q.y, q.z, q.yaw, 0, 0, 0);
       RS.Module.setCarBoost(p.id, 33.3);
       RS.Module.setCarControls(p.id, 0, 0, 0, 0, 0, false, false, false);
     });

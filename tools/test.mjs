@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 const fast = process.argv.includes('--fast');
 const steps = [
+  ['spawns exactos de RL', 'node', ['tests/gym/test_spawns.mjs']],
   ['reglas del gimnasio', 'node', ['tests/gym/test_rules.mjs']],
   ['mecánicas (guiones vs .wasm)', 'node', ['tests/trainers/test_mechanics.mjs']],
   ['tiros (puntos y goles vs .wasm)', 'node', ['tests/trainers/test_shots.mjs']],

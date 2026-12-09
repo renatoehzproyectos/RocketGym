@@ -183,7 +183,7 @@
     if (rs.carId2 == null) {
       try {
         const id = rs.Module.addCar(1);
-        rs.Module.setCarPose(id, 0, 2560, 100, Math.PI, 0, 0, 0);
+        { const q = window.RLSpawns ? window.RLSpawns.spawnPose(1, 0) : { x: 0, y: 2560, z: 100, yaw: Math.PI }; rs.Module.setCarPose(id, q.x, q.y, q.z, q.yaw, 0, 0, 0); }
         try { rs.Module.setCarBoost(id, 100); } catch (e) {}
         rs.carId2 = id;
         window.__mpCarId2 = id;

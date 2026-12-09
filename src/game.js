@@ -9,6 +9,7 @@ import { rsToThreeInto, rsRotToThreeQuat } from './core/coords.js';
 import { createPhysicsState } from './core/physics-state.js';
 import { createContainment } from './core/containment.js';
 import { createMatchFlow } from './core/match.js';
+import { spawnPose } from './core/spawns.js';
 import { startLoop } from './core/loop.js';
 import { cam, updateCamera, initMalikCamera } from './scene/camera-rig.js';
 import { createScene } from './scene/setup.js';
@@ -44,7 +45,7 @@ export async function startGame() {
   Module.init();
   Module.createArena();
   const carId = Module.addCar(0);
-  Module.setCarState(carId, 0, -2560, 100, 0, 0, 0);
+  { const p = spawnPose(0, 0); Module.setCarPose(carId, p.x, p.y, p.z, p.yaw, 0, 0, 0); }   // spawn exacto de Rocket League
 
   // Precarga el resto de assets con progreso exacto (la caché del navegador los sirve después).
   {

@@ -14,8 +14,17 @@
   const SPEEDS = [0.25, 0.5, 0.75, 1];
   const COUNTDOWN_MS = 3000;
   const END_DELAY_MS = 1700;          // deja ver el gol final antes de congelar
-  // Saque simétrico: el azul ocupa y<0, el naranja es el espejo (x,y) -> (-x,-y).
-  const SPOTS = [[-2048, -2560], [2048, -2560], [0, -4608]];
+  // Spawns exactos de Rocket League. La tabla vive en core/spawns.js (window.RLSpawns); esta copia es solo el respaldo
+  // para los tests de node. Azul: esquina der. 45°, esquina izq. 135°, centro trasero 90°; el naranja es el espejo (x,y) -> (-x,-y), yaw+180°.
+  const FALLBACK = [[-2048, -2560, 45], [2048, -2560, 135], [-256, -3840, 90], [256, -3840, 90], [0, -4608, 90]];
+  const slotsFor = (n) => (n === 3 ? [0, 1, 4] : [0, 1, 2, 3, 4].slice(0, Math.max(1, n)));
+  function spawnFor(team, idx) {
+    const S = typeof window !== 'undefined' && window.RLSpawns;
+    if (S) return S.spawnPose(team, idx);
+    const f = FALLBACK[idx % FALLBACK.length], sg = team ? -1 : 1; let deg = f[2] + (team ? 180 : 0); if (deg > 180) deg -= 360;
+    return { x: f[0] * sg, y: f[1] * sg, z: 17, yaw: deg * Math.PI / 180 };
+  }
+  const slotsOf = (n) => { const S = typeof window !== 'undefined' && window.RLSpawns; return S ? S.spawnSlots(n) : slotsFor(n); };
 
   function create(env) {
     const { RS, Bots, Recorder, analyzer, ui } = env;
@@ -80,10 +89,12 @@
       M().resetBall();
       const n = [0, 0];
       const cars = [{ id: RS.carId, team: 0 }].concat(Bots.cars().map((c) => ({ id: c.id, team: c.team ? 1 : 0 })));
+      const size = [0, 0]; cars.forEach((c) => { if (c.id != null) size[c.team]++; });
+      const slots = [slotsOf(size[0]), slotsOf(size[1])];
       cars.forEach((c) => {
         if (c.id == null) return;
-        const s = SPOTS[n[c.team]++ % SPOTS.length], sg = c.team ? -1 : 1;
-        M().setCarPose(c.id, s[0] * sg, s[1] * sg, 17, c.team ? -Math.PI / 2 : Math.PI / 2, 0, 0, 0);
+        const q = spawnFor(c.team, slots[c.team][n[c.team]++ % slots[c.team].length]);
+        M().setCarPose(c.id, q.x, q.y, q.z, q.yaw, 0, 0, 0);
         M().setCarBoost(c.id, 33.3);
         idle(c.id);
       });
@@ -394,7 +405,7 @@
     return { open, act, frame, vm, state: st, _internals: { restoreScenario, placeKickoff, carIdFor, matchTick, practiceTick } };
   }
 
-  const api = { create, SPEEDS, SPOTS, TICK };
+  const api = { create, SPEEDS, SPOTS: FALLBACK, TICK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.GymCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
