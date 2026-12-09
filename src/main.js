@@ -24,6 +24,7 @@ import { initRlMenus } from './ui/rl-menus.js';
 import './modes/mp_core.js';           // sala/codecs/interpolación (window.MPCore)
 import './modes/mp_world.js';          // física de N coches (window.MPWorld)
 import './modes/mp_session.js';        // host/invitados/migración (window.MPSession)
+import './modes/mp_match.js';          // emparejamiento sin código (window.MPMatch)
 import './modes/multiplayer.js';
 import './modes/nametags.js';
 import './modes/bots.js';

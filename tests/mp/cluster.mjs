@@ -11,6 +11,8 @@ const req = createRequire(import.meta.url);
 export const Core = req(path.join(ROOT, 'src/modes/mp_core.js'));
 export const World = req(path.join(ROOT, 'src/modes/mp_world.js'));
 export const Session = req(path.join(ROOT, 'src/modes/mp_session.js'));
+export const Match = req(path.join(ROOT, 'src/modes/mp_match.js'));
+
 export { spawns };
 
 let n = 0;
@@ -21,10 +23,13 @@ export async function makeClient(net, name) {
   const { containCar } = createContainment({ Module: M, carId: ownId, state: { curr: { carPos: { x: 0, y: 0, z: 17 } } } });
   const events = [], errors = [];
   const c = { name, M, ownId, world, events, errors, input: { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false }, acc: 0, alive: true, tmp: {}, seed: 7 + ++n * 13, conns: [] };
+  c.transport = net.transport(name);
   c.sess = Session.createSession({
-    transport: net.transport(name), world, name, clock: () => net.now, contain: containCar,
-    emit: (e) => events.push(e),
+    transport: c.transport, world, name, clock: () => net.now, contain: containCar,
+    emit: (e) => { if (c.mm && c.mm.onSessionEvent(e)) return; events.push(e); },
   });
+  /** "Jugar multijugador": emparejamiento automático sin código. */
+  c.quick = (pool) => { c.fail = null; c.mm = Match.createMatchmaker({ transport: c.transport, session: c.sess, clock: () => net.now, pool, onFail: (r) => { c.fail = r; } }); c.mm.start(); };
   c.contain = (id) => { if (world.readId(id, c.tmp)) containCar(id, c.tmp); };
   return c;
 }
@@ -46,6 +51,7 @@ export function stepClient(c, net, dtMs) {
       while (c.acc >= 1 / 120) { c.M.step(1); c.contain(c.ownId); s.tick(); c.acc -= 1 / 120; }
     } else if (s.role === 'guest') s.sendControls(c.input);
     s.update(now);
+    if (c.mm) c.mm.update(now);
   } catch (e) { c.errors.push(e); }
 }
 

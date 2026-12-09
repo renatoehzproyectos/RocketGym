@@ -41,8 +41,8 @@ const toasts = [];
 w.RS = { THREE, scene, camera: new THREE.PerspectiveCamera(), Module: M, carId, carMesh, ball: new THREE.Group(), hooks: { controls: null, frame: null, tick: null, kickoff: null },
   rsToThreeInto, rsRotToThreeQuat, showToast: (m) => toasts.push(m), containCar, getState: () => ({ boost: 0 }), updateCamera() {}, refreshState() {} };
 
-for (const f of ['mp_core', 'mp_world', 'mp_session']) { const m = await import(`../../src/modes/${f}.js`); }
-Object.assign(globalThis, { MPCore: w.MPCore, MPWorld: w.MPWorld, MPSession: w.MPSession });   // los módulos UMD cuelgan de window (jsdom)
+for (const f of ['mp_core', 'mp_world', 'mp_session', 'mp_match']) { const m = await import(`../../src/modes/${f}.js`); }
+Object.assign(globalThis, { MPCore: w.MPCore, MPWorld: w.MPWorld, MPSession: w.MPSession, MPMatch: w.MPMatch });   // los módulos UMD cuelgan de window (jsdom)
 assert.ok(globalThis.MPCore && globalThis.MPSession && globalThis.MPWorld, 'módulos cargados');
 await import('../../src/modes/multiplayer.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,7 +51,7 @@ const $ = (id) => w.document.getElementById(id);
 $('mp-match-button').click(); await sleep(50);
 assert.ok($('mp-match-panel'), 'panel abierto');
 assert.match($('mp-match-panel').textContent, /4 vs 4/);
-[...$('mp-match-panel').querySelectorAll('button')].find((b) => b.textContent === 'Privada').click(); await sleep(100);
+[...$('mp-match-panel').querySelectorAll('button')].find((b) => b.textContent === 'Crear sala privada').click(); await sleep(100);
 assert.ok(w.__mp.active && w.__mp.role === 'host'); assert.equal(w.__mpRole, 'host');
 assert.ok(!$('start-menu'), 'menú cerrado');
 assert.match($('mp-top-bar').textContent, /\d{5}/); assert.match($('mp-top-bar').textContent, /1\/8/);
@@ -111,6 +111,17 @@ await sleep(9000);
 assert.ok(w.__mp.active, 'sigue en partida tras la migración');
 for (let i = 0; i < 30; i++) { w.RS.hooks.controls({ throttle: 1 }, 0.016); w.RS.hooks.frame(0.016, {}); await sleep(16); }
 console.log('ok - el host cierra: el invitado de la UI sobrevive a la migración (rol ' + w.__mp.role + ') sin errores');
+// ---- JUGAR MULTIJUGADOR sin código: sin salas crea una pública (90000) y aparece la barra con su código
+w.__mp.session.leave(); await sleep(50);
+net.listeners.clear();   // la red simulada queda sin salas
+$('mp-match-button').click(); await sleep(30);
+assert.match($('mp-match-panel').textContent, /JUGAR MULTIJUGADOR/);
+[...$('mp-match-panel').querySelectorAll('button')].find((b) => b.textContent === 'JUGAR MULTIJUGADOR').click();
+await sleep(300);
+assert.match($('mp-top-bar').textContent, /Buscando|Creando|Partida pública/);
+await sleep(2500);
+assert.equal(w.__mp.role, 'host'); assert.match($('mp-top-bar').textContent, /Partida pública/); assert.match($('mp-top-bar').textContent, /90000/);
+console.log('ok - JUGAR MULTIJUGADOR sin salas: barra "Buscando…" y crea la sala pública 90000');
 clearInterval(pump);
 for (const c of all) assert.deepEqual(c.errors, [], c.name);
 assert.deepEqual(errors, [], 'sin errores no capturados');

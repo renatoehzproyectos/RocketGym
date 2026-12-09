@@ -1,7 +1,7 @@
 // Red simulada en memoria para las pruebas del multijugador: mismo contrato que el adaptador de PeerJS
 // (listen/connect + conn con onopen/onmessage/onclose/onerror), con latencia, jitter y pérdida configurables.
 export function createNet(opts = {}) {
-  const net = { now: 0, latency: opts.latency ?? 0, jitter: opts.jitter ?? 0, loss: opts.loss ?? 0, listeners: new Map(), dead: new Set(), queue: [], seed: opts.seed ?? 1, sent: 0 };
+  const net = { now: 0, latency: opts.latency ?? 0, jitter: opts.jitter ?? 0, loss: opts.loss ?? 0, listeners: new Map(), dead: new Set(), lat: {}, queue: [], seed: opts.seed ?? 1, sent: 0 };
   const rnd = () => { net.seed = (net.seed * 1664525 + 1013904223) >>> 0; return net.seed / 4294967296; };
   const later = (fn, delay) => net.queue.push({ at: net.now + delay, fn, n: net.queue.length });
   function mkConn() {
@@ -11,7 +11,7 @@ export function createNet(opts = {}) {
         if (!this.open || this.closed || net.dead.has(this.owner)) return false;
         const o = this.peer; net.sent++;
         if (net.loss && typeof s === 'string' && (s.startsWith('["s"') || s.startsWith('["c"')) && rnd() < net.loss) return true;   // solo se pierden estado/controles (lo importante va por canal fiable)
-        later(() => { if (!o.closed && o.open && o.onmessage && !net.dead.has(o.owner)) o.onmessage(s); }, net.latency + rnd() * net.jitter);
+        later(() => { if (!o.closed && o.open && o.onmessage && !net.dead.has(o.owner)) o.onmessage(s); }, (this.lat ?? net.latency) + rnd() * net.jitter);
         return true;
       },
       close() {
@@ -30,14 +30,14 @@ export function createNet(opts = {}) {
       return { close() { if (net.listeners.get(addr) === L) net.listeners.delete(addr); } };
     },
     connect(addr) {
-      const c = mkConn(), s = mkConn(); c.peer = s; s.peer = c; c.owner = label;
+      const c = mkConn(), s = mkConn(); c.peer = s; s.peer = c; c.owner = label; c.lat = s.lat = net.lat[addr] ?? net.latency;
       later(() => {
         const L = net.listeners.get(addr);
         if (!L) { if (c.onerror) c.onerror({ type: 'peer-unavailable' }); c.closed = true; if (c.onclose) c.onclose(); return; }
         s.owner = L.label; c.open = s.open = true;
         L.h.onConnection(s);
         if (c.onopen) c.onopen();
-      }, net.latency + 1);
+      }, (net.lat[addr] ?? net.latency) + 1);
       return c;
     },
   });

@@ -26,7 +26,7 @@
   const NEUTRAL = C.NEUTRAL;
 
   function addrOf(code, gen, slot) { return 'rp' + code + (gen ? 'g' + gen + 's' + slot : ''); }
-  const makeCode = () => String(10000 + Math.floor(Math.random() * 90000));
+  const makeCode = () => String(10000 + Math.floor(Math.random() * 80000));   // 10000-89999: el 90000-90015 es el pool de salas públicas (mp_match.js)
   const cleanCode = (c) => String(c || '').replace(/\D/g, '').slice(0, 5);
 
   function createSession(env) {
@@ -40,7 +40,7 @@
     let code = '', gen = 0;
     let roster = C.createRoster();
     let me = null;
-    let listener = null, listenTries = 0;
+    let listener = null, listenTries = 0, hostPool = null;
     let pubListener = null, pubNext = 0, pubTries = 0;   // tras migrar, el nuevo host también reclama la dirección original del código
     const stats = { in: 0, out: 0, bad: 0 };
     const tmpCar = {}, tmpBall = {};
@@ -85,8 +85,9 @@
     }
 
     // ---------------------------------------------------------------- host
-    function host(codeIn) {
+    function host(codeIn, opts) {
       reset();
+      hostPool = opts && Array.isArray(opts.pool) ? opts.pool.slice() : null;   // códigos de reserva si el primero ya está ocupado
       role = 'host'; phase = 'hosting'; code = cleanCode(codeIn) || makeCode(); gen = 0;
       roster.hostId = myId;
       const r = roster.add(myId, myName); me = r.player;
@@ -103,6 +104,14 @@
         onError(err) {
           if (l !== listener) return;
           const type = err && (err.type || err.message);
+          if (type === 'unavailable-id' && hostPool && gen === 0) {   // sala pública: probar el siguiente código del pool
+            try { l.close(); } catch (e) { /* ya cerrado */ }
+            listener = null;
+            const nxt = hostPool.shift();
+            if (nxt) { code = nxt; emit({ type: 'code', code }); listen(); }
+            else { closeAll(); phase = 'ended'; role = null; emit({ type: 'poolTaken' }); }
+            return;
+          }
           if (type === 'unavailable-id' && listenTries < 6) {   // el código ya existe en el servidor: probar otro
             listenTries++;
             try { l.close(); } catch (e) { /* ya cerrado */ }
@@ -155,6 +164,9 @@
           if (c) { rec.ctl = c; rec.rx = rec.lastRx; } else stats.bad++;
           return;
         }
+        case 'i':   // sondeo del emparejamiento: "¿cuánta gente hay?" (sin entrar a la sala)
+          send(rec.conn, ['I', C.num(d[1], 0, 1e13, 0), roster.size, C.MAX_PLAYERS]);
+          rec.dying = true; rec.dieAt = clock() + 1000; return;
         case 'h': hostHello(rec, d); return;
         case 'p': if (rec.ready) send(rec.conn, ['q', C.num(d[1], 0, 1e13, 0)]); return;
         case 'b': hostDropPeer(rec, 'salió', true); return;

@@ -326,4 +326,72 @@ async function room(n, netOpts) {
   ok('ancho de banda acotado: el peor paquete de estado (8 coches) pesa ' + bytes + ' B (≈ ' + (bytes * 30 * 7 / 1024).toFixed(0) + ' KB/s de subida con 7 invitados a 30 Hz)');
 }
 
+
+// ================================================================ 3. emparejamiento sin código
+
+const { Match } = await import('./cluster.mjs');
+const stub = (net, code, n, max = 8) => net.transport('stub' + code).listen('rp' + code, { onOpen() {}, onError() {}, onConnection(conn) { conn.onmessage = (raw) => { const d = Core.decode(raw); if (d && d[0] === 'i') conn.send(JSON.stringify(['I', d[1], n, max])); }; } });
+{
+  // 1-2. sin salas: crea una; el siguiente que pulsa se une a ella (sin escribir nada)
+  const net = createNet({ latency: 30, seed: 2 });
+  const A = await makeClient(net, 'A'), B = await makeClient(net, 'B');
+  A.quick(); run(net, [A, B], 6, { randomize: false });
+  assert.equal(A.sess.role, 'host'); assert.equal(A.sess.code, '90000'); assert.equal(A.fail, null);
+  B.quick(); run(net, [A, B], 6, { randomize: false });
+  assert.equal(B.sess.phase, 'playing'); assert.equal(B.sess.code, '90000'); assert.equal(A.sess.roster.size, 2);
+  assert.notEqual(A.sess.me.team, B.sess.me.team);
+  ok('emparejamiento: sin salas crea una (90000); el siguiente "jugar" entra solo y queda en el otro equipo');
+
+  // 3. varias salas: elige la de menor ping
+  const net2 = createNet({ latency: 40, seed: 3 });
+  net2.lat.rp90003 = 160; net2.lat.rp90007 = 15;
+  const H1 = await makeClient(net2, 'H1'), H2 = await makeClient(net2, 'H2'), N = await makeClient(net2, 'N');
+  H1.sess.host('90003'); H2.sess.host('90007'); net2.advance(100);
+  N.quick(); run(net2, [H1, H2, N], 8, { randomize: false });
+  assert.equal(N.sess.code, '90007', 'elige la sala de menos ms'); assert.equal(H2.sess.roster.size, 2); assert.equal(H1.sess.roster.size, 1);
+  ok('emparejamiento: con 2 salas (160 ms y 15 ms) entra a la de 15 ms');
+
+  // 4. salas llenas se saltan
+  const net3 = createNet({ latency: 30, seed: 4 });
+  net3.lat.rp90001 = 90;
+  stub(net3, '90000', 8); stub(net3, '90002', 8);
+  const R = await makeClient(net3, 'R'), M2 = await makeClient(net3, 'M');
+  R.sess.host('90001'); net3.advance(100);
+  M2.quick(); run(net3, [R, M2], 8, { randomize: false });
+  assert.equal(M2.sess.code, '90001'); assert.equal(R.sess.roster.size, 2);
+  ok('emparejamiento: ignora las salas llenas (8/8) aunque tengan menos ping');
+
+  // 5. carrera: dos jugadores pulsan a la vez sin salas -> terminan en la MISMA sala
+  const net4 = createNet({ latency: 35, jitter: 10, seed: 6 });
+  const P = await makeClient(net4, 'P'), Q = await makeClient(net4, 'Q'), Z = await makeClient(net4, 'Z');
+  P.quick(); Q.quick(); Z.quick(); run(net4, [P, Q, Z], 25, { randomize: false });
+  const hosts = [P, Q, Z].filter((c) => c.sess.role === 'host');
+  assert.equal(hosts.length, 1, 'una sola sala'); assert.equal(hosts[0].sess.roster.size, 3);
+  for (const c of [P, Q, Z]) { assert.equal(c.fail, null); assert.equal(c.sess.code, hosts[0].sess.code); assert.deepEqual(c.errors, []); }
+  ok('emparejamiento: 3 jugadores pulsan a la vez sin salas -> todos acaban en una única sala de 3');
+
+  // 6. pool totalmente lleno: aviso claro, sin colgarse
+  const net5 = createNet({ latency: 20 });
+  Match.POOL.forEach((c) => stub(net5, c, 8));
+  const L = await makeClient(net5, 'L'); L.quick(); run(net5, [L], 8, { randomize: false });
+  assert.equal(L.fail, 'poolfull'); assert.equal(L.sess.active, false);
+  ok('emparejamiento: con las 16 salas públicas llenas avisa "poolfull" sin colgarse');
+
+  // 7. sala que se llena justo al entrar (sonda dice 7/8, pero llega otro antes): reintenta y acaba en otra sala
+  const net6 = createNet({ latency: 25, seed: 8 });
+  const full = []; for (let i = 0; i < 8; i++) full.push(await makeClient(net6, 'F' + i));
+  full[0].sess.host('90000'); net6.advance(60); for (let i = 1; i < 7; i++) full[i].sess.join('90000');
+  run(net6, full, 4, { randomize: false });
+  const X = await makeClient(net6, 'X'), Y = await makeClient(net6, 'Y');
+  X.quick(); Y.quick(); run(net6, [...full, X, Y], 30, { randomize: false });
+  assert.equal(X.fail, null); assert.equal(Y.fail, null);
+  assert.equal(full[0].sess.roster.size, 8, 'la sala 90000 (7/8) se llenó y no pasó de 8');
+  assert.equal(full[0].sess.roster.count(0), 4); assert.equal(full[0].sess.roster.count(1), 4);
+  const inFull = [X, Y].filter((c) => c.sess.code === '90000'), outside = [X, Y].filter((c) => c.sess.code !== '90000');
+  assert.equal(inFull.length, 1, 'solo cabe uno'); assert.equal(outside.length, 1);
+  assert.equal(outside[0].sess.role, 'host', 'el que no cupo creó otra sala pública'); assert.equal(outside[0].sess.code, '90001');
+  for (const c of [X, Y]) assert.deepEqual(c.errors, []);
+  ok('emparejamiento: dos entran a una sala 7/8 a la vez -> cabe uno (8/8, 4 vs 4) y el otro crea otra sala pública');
+}
+
 console.log(`\n${passed} comprobaciones OK`);

@@ -26,8 +26,7 @@
   const TEAM_MESH = [0x3c8cff, 0xff9a3c];
   const NEUTRAL = { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false };
 
-  let sess = null, transport = null, world = null, rsRef = null;
-  let isPublicRoom = false;
+  let sess = null, transport = null, world = null, rsRef = null, mm = null, mmText = '';
   let username = '';
   try { username = localStorage.getItem('rp-username') || ''; } catch (e) { /* almacenamiento bloqueado */ }
   let statusText = '';
@@ -88,9 +87,20 @@
   function renderBar(force) {
     ensureHud();
     const bar = $('mp-top-bar'), rp = $('mp-roster');
+    if (mm && mm.busy && !(sess && sess.active)) {   // buscando partida (aún sin sala)
+      rp.style.display = 'none';
+      const k = 'mm~' + mmText;
+      if (!force && k === lastBarKey) return;
+      lastBarKey = k; bar.style.display = 'flex'; bar.textContent = '';
+      bar.appendChild(el('span', 'color:#7dffc8', mmText || 'Buscando partida…'));
+      const cx = el('button', 'padding:4px 12px;border:1px solid rgba(255,120,120,.5);border-radius:4px;background:rgba(70,20,20,.9);color:#fcc;font:600 12px system-ui;cursor:pointer;', 'Cancelar');
+      cx.type = 'button'; cx.onclick = () => { mm.cancel(); mm = null; mmText = ''; renderBar(true); };
+      bar.appendChild(cx);
+      return;
+    }
     if (!sess || !sess.active) {
       rp.style.display = 'none';
-      if (sess && statusText && sess.phase === 'ended') {   // error final (sala llena, no existe...): se queda visible hasta cerrarlo
+      if (statusText && (!sess || sess.phase === 'ended' || sess.phase === 'idle')) {   // error final (sala llena, no existe...): se queda visible hasta cerrarlo
         const k = 'err~' + statusText;
         if (!force && k === lastBarKey) return;
         lastBarKey = k; bar.style.display = 'flex'; bar.textContent = '';
@@ -107,7 +117,7 @@
     lastBarKey = key;
     bar.style.display = 'flex'; bar.textContent = '';
     const n0 = sess.roster.count(0), n1 = sess.roster.count(1);
-    bar.appendChild(el('span', 'opacity:.75', sess.role === 'host' ? (isPublicRoom ? 'Pública' : 'Privada') : 'Sala'));
+    bar.appendChild(el('span', 'opacity:.75', /^900\d\d$/.test(sess.code) ? 'Partida pública' : (sess.role === 'host' ? 'Privada' : 'Sala')));
     bar.appendChild(el('span', 'font:700 22px ui-monospace,monospace;letter-spacing:.2em;color:#7dffc8', sess.code));
     bar.appendChild(el('span', 'opacity:.75', username || sess.name));
     const cnt = el('span', 'opacity:.95');
@@ -236,6 +246,7 @@
   }
 
   const REJECT_TEXT = {
+    poolfull: 'Todas las salas públicas están llenas: crea una privada', nomatch: 'No se pudo emparejar, inténtalo de nuevo',
     full: 'Sala llena (4 vs 4 completo)', notfound: 'No existe una sala con ese código', timeout: 'No se pudo conectar a la sala (tiempo agotado)',
     version: 'Esa sala usa una versión incompatible del juego', code: 'El código debe tener 5 dígitos', id: 'Conexión rechazada',
     kicked: 'Te sacaron de la sala', nohost: 'Se perdió la conexión con la sala',
@@ -285,6 +296,7 @@
         if (!sess) return;
         const t = now();
         try {
+          if (mm) mm.update(t);
           sess.update(t);
           if (sess.role === 'guest' && sess.phase === 'playing' && (document.hidden || t - lastCtlSend > 250)) { sess.sendControls(NEUTRAL); lastCtlSend = t; }
         } catch (e) { console.error('[mp] update', e); }
@@ -294,29 +306,43 @@
     }
   }
 
-  async function startSession(kind, code) {
+  async function makeSession() {
     if (sess) { try { sess.leave(); } catch (e) { /* ya cerrada */ } }
     if (transport) { try { transport.dispose(); } catch (e) { /* ya cerrado */ } }
+    if (mm) { mm.cancel(); mm = null; }
     const rs = rsRef = await waitRS();
     if (!world) world = MPWorld.createWorld(rs.Module, rs.carId, { spawns: window.RLSpawns });
     transport = createPeerTransport();
-    ownTinted = false; statusText = '';
+    ownTinted = false; statusText = ''; mmText = '';
     sess = MPSession.createSession({
-      transport, world, name: username || 'Jugador', clock: now, emit: onSessionEvent,
+      transport, world, name: username || 'Jugador', clock: now,
+      emit: (ev) => { if (mm && mm.onSessionEvent(ev)) { renderBar(true); return; } onSessionEvent(ev); },
       contain: (id, pos) => rs.containCar(id, pos),
     });
     window.__mp.session = sess;
     installHooks(rs);
     setupServices();
-    if (kind === 'host') {
-      sess.host();
-      closeMenu();
-      statusText = 'Creando sala…';
-    } else {
-      statusText = 'Conectando…';
-      if (!sess.join(code)) return;
-    }
-    syncRole();
+    return rs;
+  }
+
+  /** Sala privada (código aleatorio) o unirse con código. */
+  async function startSession(kind, code) {
+    await makeSession();
+    if (kind === 'host') { sess.host(); closeMenu(); statusText = 'Creando sala…'; }
+    else { statusText = 'Conectando…'; if (!sess.join(code)) return; }
+    syncRole(); renderBar(true);
+  }
+
+  /** JUGAR MULTIJUGADOR: sin código. Se une a la sala pública de menor ping con hueco o crea una. */
+  async function startQuick() {
+    await makeSession();
+    closeMenu();
+    mm = MPMatch.createMatchmaker({
+      transport, session: sess, clock: now,
+      say: (t) => { mmText = t; renderBar(true); },
+      onFail: (reason) => { statusText = REJECT_TEXT[reason] || 'No se pudo emparejar'; toast(statusText, 4); mm = null; renderBar(true); },
+    });
+    mm.start();
     renderBar(true);
   }
 
@@ -571,18 +597,17 @@
       user.append(nameIn, save); body.append(user, msg);
 
       function section(title) { const s = el('div'); s.className = 'mmp-sec'; const t = el('div', '', title); t.className = 'mmp-sec-title'; s.appendChild(t); body.appendChild(s); return s; }
-      const sc = section('Crear partida (hasta 4 vs 4)');
-      const acts = el('div'); acts.className = 'mmp-actions';
-      const pub = el('button', '', 'Pública'); pub.type = 'button'; pub.className = 'primary';
-      const priv = el('button', '', 'Privada'); priv.type = 'button';
-      const create = (isPub) => { saveName(nameIn.value.length >= 2 ? nameIn.value : username); isPublicRoom = isPub; closeMatchPanel(); startSession('host'); };
-      pub.onclick = () => create(true); priv.onclick = () => create(false);
-      acts.append(pub, priv); sc.appendChild(acts);
+      const sq = section('Partida rápida (hasta 4 vs 4)');
+      const play = el('button', 'width:100%;font-size:1.15em;padding:.7em', 'JUGAR MULTIJUGADOR'); play.type = 'button'; play.className = 'primary';
+      play.onclick = () => { saveName(nameIn.value.length >= 2 ? nameIn.value : username); closeMatchPanel(); startQuick(); };
+      sq.appendChild(play);
+      sq.appendChild(el('div', 'font-size:.8em;opacity:.65;margin-top:.4em', 'Te une a la sala pública de menor ping con hueco, o crea una si no hay.'));
 
-      const sl = section('Partidas públicas en curso');
-      const ul = el('ul'); ul.className = 'mmp-list';
-      const li = el('li', '', ''); li.className = 'mmp-empty'; li.innerHTML = ''; li.append('No hay servidor de listado de partidas.', document.createElement('br'), 'Las partidas muestran su código en la barra superior: compártelo para que entren.', document.createElement('br'), 'Cada sala admite hasta 8 jugadores (4 por equipo).');
-      ul.appendChild(li); sl.appendChild(ul);
+      const sc = section('Sala privada');
+      const acts = el('div'); acts.className = 'mmp-actions';
+      const priv = el('button', '', 'Crear sala privada'); priv.type = 'button';
+      priv.onclick = () => { saveName(nameIn.value.length >= 2 ? nameIn.value : username); closeMatchPanel(); startSession('host'); };
+      acts.append(priv); sc.appendChild(acts);
 
       const sj = section('Unirse con código');
       const row = el('div'); row.className = 'mmp-code-row';
