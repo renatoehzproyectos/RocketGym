@@ -25,6 +25,24 @@
   })();
 })();
 
+// Indicador de ball cam (abajo a la izquierda): punto rojo + BALL CAM / PRESS C TO TOGGLE.
+(function () {
+  const el = document.createElement('div'); el.id = 'rl-ballcam';
+  el.innerHTML = '<i></i><div><b>BALL CAM</b><small>PRESS C TO TOGGLE</small></div>';
+  document.body.appendChild(el);
+  const label = el.querySelector('b');
+  let lastOn = null, lastShow = null;
+  (function loop() {
+    requestAnimationFrame(loop);
+    const RS = window.RS, g = window.__gym;
+    const show = !!(RS && g && g.state && g.state.phase !== 'menu');
+    if (show !== lastShow) { lastShow = show; el.classList.toggle('show', show); }
+    if (!show) return;
+    const on = !!RS.cam.ballCam;
+    if (on !== lastOn) { lastOn = on; el.classList.toggle('off', !on); label.textContent = on ? 'BALL CAM' : 'CAR CAM'; }
+  })();
+})();
+
 // Chat estilo RL: abajo a la izquierda, texto pequeño, nombre con el color del equipo, se desvanece solo.
 (function () {
   const box = document.createElement('div'); box.id = 'rl-chat'; document.body.appendChild(box);

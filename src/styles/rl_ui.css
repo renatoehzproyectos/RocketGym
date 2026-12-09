@@ -1,0 +1,182 @@
+/* ===== Rocket League UI skin (se carga el último: pisa el resto) =====
+   Referencia: menú principal, pausa, opciones, marcador, medidor de boost e indicador de ball cam de RL.
+   Fuente: Bourgeois Bold (la de RL). Paneles azul marino translúcido, botones planos, selección en blanco. */
+@font-face { font-family: "Bourgeois"; src: url("../assets/fonts/Bourgeois-Bold.ttf") format("truetype"); font-weight: 400 900; font-style: normal; font-display: swap; }
+
+:root {
+  --rl-font: "Bourgeois", "Arial Narrow", "Roboto Condensed", Impact, sans-serif;
+  --ui-panel: rgba(5, 26, 56, .90);
+  --ui-panel-2: rgba(9, 44, 88, .88);
+  --ui-line: rgba(120, 190, 255, .55);
+  --ui-text: #f2f8ff;
+  --ui-dim: #9fbbd8;
+  --ui-sel-bg: #ffffff;
+  --ui-sel-fg: #0b3a70;
+  --ui-blue: #1f6fe0; --ui-orange: #f08a1a;
+}
+
+/* Una sola tipografía en toda la UI (Bourgeois solo trae una variante: sin cursiva ni negrita falsas) */
+body, body button, body input, body select, body textarea,
+#start-menu *, #gym *, #cui-root *, #loading *, #hud *, #rl-boost *, #rl-chat *, #rs-toast, #ar-root *, .tk-root *, #mobile-controls * {
+  font-family: var(--rl-font) !important; font-style: normal !important; font-weight: 400 !important;
+}
+#version-tag { font-family: var(--rl-font) !important; letter-spacing: .08em; }
+
+/* ---------------------------------------------------------------- Menú principal */
+#start-menu {
+  --bh: clamp(34px, 5.4vh, 50px); --bgap: 4px; --stack-base: 17%;
+  background: linear-gradient(90deg, rgba(2, 10, 24, .78) 0%, rgba(2, 10, 24, .45) 30%, transparent 58%),
+              linear-gradient(0deg, rgba(2, 10, 24, .7) 0%, transparent 22%);
+}
+#start-menu .menu-title {
+  display: block; position: absolute; left: clamp(24px, 6vw, 112px); top: clamp(22px, 8vh, 80px);
+  font-size: clamp(30px, 4.4vw, 64px); letter-spacing: .12em; color: #fff; text-shadow: 0 3px 14px rgba(0, 0, 0, .7);
+}
+#start-menu .menu-title::after { content: ""; display: block; width: 3.2em; height: 4px; margin-top: 8px; background: linear-gradient(90deg, var(--ui-blue) 50%, var(--ui-orange) 50%); }
+#start-menu button, #start-menu .menu-btn {
+  transform: none !important; border: 0; border-left: 4px solid transparent; border-radius: 0; filter: none;
+  width: clamp(250px, 22vw, 360px); padding: 0 18px; justify-content: flex-start;
+  background: var(--ui-panel); color: var(--ui-text); box-shadow: none; clip-path: none;
+  animation: rlMenuIn .35s ease-out both; transition: background .1s, color .1s;
+}
+#start-menu button::before, #start-menu button::after, #start-menu .menu-btn::before, #start-menu .menu-btn::after { display: none; }
+#start-menu button span, #start-menu .menu-btn span {
+  transform: none; text-shadow: none; font-size: clamp(16px, 1.55vw, 24px); letter-spacing: .06em; text-transform: uppercase;
+}
+#start-menu button:hover, #start-menu button:focus-visible, #start-menu .menu-btn:hover, #start-menu .menu-btn:focus-visible {
+  background: var(--ui-sel-bg) !important; color: var(--ui-sel-fg); border-left-color: var(--ui-orange); transform: none !important; filter: none;
+}
+#start-menu button:hover span, #start-menu button:focus-visible span { text-shadow: none; }
+#start-menu button:active { background: #d9ecff !important; }
+#play-button, #mp-match-button, #garage-button { background: var(--ui-panel); }
+#start-menu .mp-status { color: var(--ui-dim); font-size: 14px; letter-spacing: .04em; }
+@keyframes rlMenuIn { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+
+/* Tarjeta de jugador (abajo a la izquierda, como en RL) */
+#rl-card { position: absolute; left: clamp(14px, 2vw, 30px); bottom: clamp(12px, 2.4vh, 26px); display: flex; align-items: center; gap: 10px; pointer-events: none;
+  height: 44px; min-width: 230px; padding: 0 16px 0 0; background: linear-gradient(90deg, rgba(10, 60, 120, .92), rgba(8, 36, 76, .85)); border: 1px solid var(--ui-line); }
+#rl-card i { width: 44px; height: 100%; background: linear-gradient(135deg, var(--ui-orange), #c25a00); display: grid; place-items: center; font-style: normal; font-size: 22px; color: #fff; }
+#rl-card b { font-size: 18px; letter-spacing: .08em; color: #fff; }
+#rl-card small { display: block; font-size: 11px; letter-spacing: .12em; color: var(--ui-dim); margin-top: 2px; }
+
+/* ---------------------------------------------------------------- Ajustes = pantalla OPTIONS de RL */
+#cui-gear { width: 40px; height: 40px; border-radius: 0; border: 1px solid var(--ui-line); background: var(--ui-panel); color: #fff; font-size: 20px; }
+#cui-gear:hover { background: var(--ui-sel-bg); color: var(--ui-sel-fg); }
+#cui-root { background: rgba(2, 8, 20, .55); color: var(--ui-text); font-size: 15px; letter-spacing: .04em; text-transform: uppercase; }
+.cui-window { width: min(660px, 96vw); background: linear-gradient(180deg, rgba(8, 40, 82, .94), rgba(4, 20, 44, .96)); border: 1px solid var(--ui-line); border-radius: 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 18px 60px rgba(0, 0, 0, .7); }
+.cui-title { background: transparent; border: 0; justify-content: center; position: relative; padding: 14px 16px 4px; font-size: clamp(26px, 3.4vw, 38px); letter-spacing: .28em; color: #dcecff; }
+.cui-title button { position: absolute; right: 10px; top: 10px; color: var(--ui-dim); }
+.cui-tabs { gap: 3px; padding: 8px 12px 10px; border: 0; justify-content: center; flex-wrap: wrap; }
+.cui-tab { padding: 6px 14px; border-radius: 0; background: rgba(10, 48, 96, .9); border: 1px solid rgba(120, 190, 255, .35); color: var(--ui-text); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
+.cui-tab:hover { background: rgba(30, 90, 160, .95); }
+.cui-tab.active { background: var(--ui-sel-bg); color: var(--ui-sel-fg); border-color: #fff; }
+.cui-body { padding: 6px 22px 8px; }
+.cui-sep { color: var(--ui-orange); font-size: 14px; letter-spacing: .14em; text-transform: uppercase; margin: 14px 0 6px; }
+.cui-sep::after { background: rgba(120, 190, 255, .35); }
+.cui-row { grid-template-columns: 1fr 1.2fr; gap: 16px; margin: 7px 0; }
+.cui-row label { color: var(--ui-text); text-align: right; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
+.cui-slider { height: 20px; border-radius: 0; border: 1px solid rgba(120, 190, 255, .45); background: linear-gradient(90deg, #2a8bff var(--p), rgba(3, 14, 32, .9) var(--p)); }
+.cui-val { font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000; }
+.cui-check { gap: 12px; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
+.cui-check span { width: 20px; height: 20px; border-radius: 0; background: rgba(3, 14, 32, .9); border: 1px solid rgba(120, 190, 255, .55); }
+.cui-check input:checked + span { background: var(--ui-sel-bg); }
+.cui-check input:checked + span::after { color: var(--ui-sel-fg); }
+.cui-btn { border-radius: 0; background: rgba(10, 48, 96, .95); border: 1px solid rgba(120, 190, 255, .4); color: var(--ui-text); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; padding: 7px 14px; }
+.cui-btn:hover { background: var(--ui-sel-bg); color: var(--ui-sel-fg); }
+.cui-btn.primary { background: var(--ui-sel-bg); color: var(--ui-sel-fg); border-color: #fff; }
+.cui-btn.primary:hover { background: #cfe6ff; }
+.cui-btn.waiting { background: var(--ui-orange); color: #fff; }
+.cui-info { color: var(--ui-dim); text-transform: none; letter-spacing: .03em; }
+#cui-vis { border-radius: 0; background: rgba(3, 14, 32, .9); border-color: rgba(120, 190, 255, .4); }
+.cui-footer { padding-top: 10px; border-top: 1px solid rgba(120, 190, 255, .25); }
+
+/* ---------------------------------------------------------------- HUD de partida */
+/* Marcador: azul | reloj | naranja, plano y compacto como en RL */
+body #gym .rl-sb { filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .55)); gap: 0; align-items: stretch; }
+body #gym .rl-sb > div { transform: none; border: 0; border-radius: 0; }
+body #gym .rl-sb > div > span { transform: none; }
+body #gym .rl-sb .tm { min-width: clamp(46px, 4.2vw, 66px); font-size: clamp(24px, 2.4vw, 36px); padding: 2px 10px; letter-spacing: .02em; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+body #gym .rl-sb .tm.b { background: linear-gradient(180deg, #2f86f5, #14529f); border-bottom: 3px solid #7dbcff; }
+body #gym .rl-sb .tm.o { background: linear-gradient(180deg, #f59a2e, #c65f0a); border-bottom: 3px solid #ffc680; }
+body #gym .rl-sb .clock { min-width: clamp(70px, 6.2vw, 100px); font-size: clamp(20px, 1.9vw, 28px); padding: 2px 10px; background: rgba(4, 12, 26, .86); letter-spacing: .06em; border-bottom: 3px solid rgba(255, 255, 255, .25); }
+body #gym .rl-sb .clock.ot { color: #ff7a66; }
+#gym .rl-sub { font-size: 13px; letter-spacing: .1em; }
+
+/* Cuenta atrás y GO! */
+#gym .cd { color: #fff; letter-spacing: .04em; text-shadow: 0 0 22px rgba(120, 190, 255, .85), 0 4px 0 rgba(0, 0, 0, .35); }
+#gym .cd.go { color: #ffcf4a; text-shadow: 0 0 26px rgba(255, 170, 40, .9), 0 4px 0 rgba(0, 0, 0, .35); }
+#gym .cd.go::before { content: "\00AB\00AB\00AB "; font-size: .5em; vertical-align: middle; opacity: .85; }
+#gym .cd.go::after { content: " \00BB\00BB\00BB"; font-size: .5em; vertical-align: middle; opacity: .85; }
+@keyframes rlPop {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
+  18%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  75%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(.94); }
+}
+/* Avisos (gol, etc.) */
+#rs-toast { letter-spacing: .12em !important; text-shadow: 0 0 22px rgba(120, 190, 255, .9), 0 4px 0 rgba(0, 0, 0, .35) !important; }
+#rs-toast.note { font-size: 20px !important; letter-spacing: .14em !important; text-shadow: 0 1px 4px #000 !important; }
+
+/* Medidor de boost: disco oscuro + anillo naranja + número (sin cursiva) */
+#rl-boost .trk { stroke: rgba(6, 14, 30, .8); }
+#rl-boost .fil { stroke: #f5921e; }
+#rl-boost .num { font-size: clamp(34px, 3.8vw, 56px); letter-spacing: 0; }
+#rl-boost .lbl { display: block; font-size: 10px; letter-spacing: .22em; color: #ffd9a8; bottom: 14%; }
+
+/* Indicador de ball cam (abajo a la izquierda) */
+#rl-ballcam { position: fixed; left: clamp(14px, 2vw, 30px); bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(14px, 3vh, 30px)); z-index: 12; display: none; align-items: center; gap: 10px; pointer-events: none; color: #fff; text-shadow: 0 1px 4px #000; }
+body.gym-on #rl-ballcam.show { display: flex; }
+#rl-ballcam i { width: 12px; height: 12px; border-radius: 50%; background: #e0302a; box-shadow: 0 0 8px #e0302a; flex: none; }
+#rl-ballcam.off i { background: #5b6b80; box-shadow: none; }
+#rl-ballcam b { display: block; font-size: 17px; letter-spacing: .1em; }
+#rl-ballcam small { display: block; font-size: 11px; letter-spacing: .12em; color: #d6e4f5; }
+@media (pointer: coarse), (hover: none) { #rl-ballcam small { display: none; } #rl-ballcam { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 12px; } }
+#rl-chat { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
+#rl-chat .row { font-size: 15px; letter-spacing: .03em; }
+#rl-chat .row b { font-style: normal; letter-spacing: .04em; }
+
+/* ---------------------------------------------------------------- Paneles del gimnasio y entrenadores = menús de RL */
+body #gym .card, body #ar-root .ar-card, body .tk-card {
+  background: linear-gradient(180deg, rgba(8, 40, 82, .94), rgba(4, 20, 44, .96)); border: 1px solid var(--ui-line); border-left: 1px solid var(--ui-line);
+  border-radius: 0; clip-path: none; box-shadow: 0 14px 40px rgba(0, 0, 0, .6);
+}
+body #gym h2, body #ar-root .ar-title, body .tk-title { text-transform: uppercase; letter-spacing: .2em; font-size: clamp(20px, 2.4vw, 30px); color: #e4f0ff; }
+body #gym p, body #ar-root .ar-sub, body .tk-sub { letter-spacing: .04em; color: var(--ui-text); }
+body #ar-root .ar-hint, body .tk-hint, body .tk-steps { color: var(--ui-dim); }
+body #gym button, body #ar-root .ar-btn, body .tk-btn, body .tk-exit {
+  transform: none !important; border: 1px solid rgba(120, 190, 255, .4); border-radius: 0; box-shadow: none; filter: none;
+  background: rgba(10, 52, 104, .94); color: var(--ui-text); text-transform: uppercase; letter-spacing: .08em; text-shadow: none; transition: background .1s, color .1s;
+}
+body #gym button > span, body #ar-root .ar-btn > span, body .tk-btn > span { transform: none !important; }
+body #gym button:hover, body #ar-root .ar-btn:hover, body .tk-btn:hover { background: var(--ui-sel-bg); color: var(--ui-sel-fg); transform: none !important; filter: none; }
+body #gym button.alt, body #ar-root .ar-btn.alt, body .tk-btn.alt { background: rgba(5, 26, 56, .94); border-color: rgba(120, 190, 255, .3); }
+body #gym button.on, body #ar-root .ar-btn.sel, body .tk-btn.sel, body #ar-root .ar-btn.go, body .tk-btn.go { background: var(--ui-sel-bg); color: var(--ui-sel-fg); border-color: #fff; outline: 0; filter: none; }
+body #gym button:disabled { opacity: .35; }
+body #gym .tag { background: rgba(120, 190, 255, .14); border-color: rgba(120, 190, 255, .35); letter-spacing: .08em; }
+body #gym .good { color: #7dffa8; } body #gym .bad { color: #ff8a8a; }
+body .tk-hud-sub, body #ar-combo { color: var(--ui-orange); }
+body .tk-stats div, body .tk-heat div { background: rgba(10, 52, 104, .7); border-color: rgba(120, 190, 255, .35); }
+body #ar-prog { border-color: rgba(120, 190, 255, .4); }
+body #ar-prog > i { background: linear-gradient(90deg, var(--ui-blue), var(--ui-orange)); }
+body .tk-tips { background: rgba(240, 138, 26, .14); border-left-color: var(--ui-orange); }
+
+/* Panel de práctica (antes ventana ImGui) */
+body #gym .card.cui { background: linear-gradient(180deg, rgba(8, 40, 82, .94), rgba(4, 20, 44, .96)); border: 1px solid var(--ui-line); color: var(--ui-text); }
+body #gym .cui .cui-t { background: rgba(10, 52, 104, .95); border-bottom: 2px solid var(--ui-orange); letter-spacing: .12em; text-transform: uppercase; }
+body #gym .cui .cui-t b, body #gym .cui h2 { color: var(--ui-orange); letter-spacing: .12em; }
+body #gym .cui button { background: rgba(10, 52, 104, .94); border: 1px solid rgba(120, 190, 255, .4); border-radius: 0; font-size: 14px; text-transform: uppercase; letter-spacing: .08em; }
+body #gym .cui button:hover { background: var(--ui-sel-bg); color: var(--ui-sel-fg); }
+
+/* ---------------------------------------------------------------- Pantalla de carga */
+#loading { background: radial-gradient(ellipse at 50% 40%, #0c2a52 0%, #04101f 70%); color: var(--ui-dim); }
+.loading-title { font-size: clamp(30px, 5vw, 54px); letter-spacing: .22em; color: #fff; text-shadow: 0 3px 14px rgba(0, 0, 0, .6); }
+.loading-bar-wrap { height: 6px; border-radius: 0; background: rgba(120, 190, 255, .18); }
+.loading-bar { border-radius: 0; background: linear-gradient(90deg, var(--ui-blue), var(--ui-orange)); }
+.loading-pct { font-size: 18px; letter-spacing: .1em; color: #fff; }
+.loading-status { letter-spacing: .08em; text-transform: uppercase; }
+
+/* ---------------------------------------------------------------- HUD base y controles táctiles */
+#hud { background: rgba(5, 26, 56, .6); border: 1px solid rgba(120, 190, 255, .3); border-radius: 0; letter-spacing: .05em; }
+#pad-status { color: var(--ui-orange); }
+#mobile-controls .action-btn, #mobile-controls .throttle-btn { letter-spacing: .08em; text-transform: uppercase; }
