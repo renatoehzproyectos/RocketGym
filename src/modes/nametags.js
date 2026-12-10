@@ -47,14 +47,11 @@
   }
   window.NameTags = { place, hide };
 
-  // Jugadores del multijugador (todos menos yo): etiqueta con el color de su equipo.
-  const shown = new Set();
+  // Rival del multijugador: en el host es carMesh2, en el visitante es carMesh. Siempre naranja (rival).
   (function mpLoop() {
     requestAnimationFrame(mpLoop);
-    const targets = window.__mp && window.__mp.tagTargets ? window.__mp.tagTargets() : [];
-    const now = new Set();
-    for (const t of targets) { now.add(t.key); place(t.key, t.name, t.team, t.mesh); }
-    for (const k of shown) if (!now.has(k)) hide(k);
-    shown.clear(); now.forEach((k) => shown.add(k));
+    const RS = window.RS, info = window.__mpGetRemote && window.__mpGetRemote();
+    if (!RS || !info || !info.role || !info.linked) { hide('mp'); return; }
+    place('mp', info.name || 'Rival', 1, info.role === 'host' ? RS.carMesh2 : RS.carMesh);
   })();
 })();

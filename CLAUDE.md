@@ -19,7 +19,7 @@ Sin pantalla (xvfb) Firefox no da WebGL. Pyodide/PeerJS/Google reales no son acc
 - `src/core/` coords, physics-state (snapshot prev/curr), containment, match (gol/saque), loop (orden por frame)
 - `src/scene/` setup, textures, vehicles, camera-rig · `src/fx/` boost, sonic, world, shadows, sparks
 - `src/input/` controls (teclado/táctil/mando), gamepad · `src/ui/` loading, debug-log, error-log, start-menu
-- `src/modes/` multiplayer (+ `mp_core/mp_world/mp_session`), bots, recorder, nametags, rl_hud, airroll_*, gym_rules/core/ui (IIFEs que se enganchan a `window.RS`)
+- `src/modes/` multiplayer, bots, recorder, nametags, rl_hud, airroll_*, gym_rules/core/ui (IIFEs que se enganchan a `window.RS`)
 - Entrenadores nuevos (patrón: `*_core.js` UMD puro y testeable + `*_trainer.js` UI): `mechanics_*` (Fast Aerial, Half Flip, Speed Flip) y `shots_*` (Shot Maps). Comparten `src/ui/trainer-kit.js` + `src/styles/trainer.css`. Guía de uso: `docs/TRAINERS.md`
 - `public/` assets, audio, webbots (workers + bots Python): se sirven tal cual · `tools/rlcoach` Python del análisis · `tests/` gym (node) y e2e
 
@@ -52,11 +52,3 @@ Módulos originales: `public/map/original-boost.js` (cono + estela + humo de esc
 ## Orientación (espejo)
 La cámara de Malik trabaja en el marco (x,z,y); RocketGym en (x,z,-y). El canvas del juego va con `scaleX(-1)` y la cámara del juego se refleja en Z
 (ver `updateMalikCamera`). Por eso steer/yaw ya NO se invierten en controls.js / gamepad.js. Nametags compensan con `window.__rgCanvasFlipped`.
-
-## Multijugador 4v4 (hasta 8 jugadores)
-- Lógica pura y testeable: `mp_core.js` (sala: máx. 4 por equipo, codecs validados, interpolación), `mp_world.js` (un coche por jugador, pool: el .wasm no puede borrar coches), `mp_session.js` (host/invitados/migración sobre un transporte abstracto). `multiplayer.js` es solo UI + adaptador PeerJS + dibujado.
-- Topología en estrella: el host simula y difunde el estado (60/40/30 Hz según nº de jugadores); los invitados mandan controles. Si el host se va, hereda el de menor slot vivo (dirección `rp<code>g<gen>s<slot>`; el código original se reclama de nuevo con reintentos).
-- Con la pestaña del host oculta, un Worker-reloj llama a `window.__rsBgFrame` (loop.js `frame(now, true)`: simula sin dibujar).
-- Contrato con el bucle: `window.__mp = {active, simulates, players(), tagTargets(), controlsOf(slot)}`; `window.__mpRole` solo informa (menú de pausa).
-- Pruebas: `node tests/mp/test_mp.mjs` (8 clientes + .wasm real + red con latencia/pérdida, migración, abusos) y `tests/mp/test_ui.mjs` (jsdom). PeerJS real no se puede probar en el sandbox: solo el adaptador `createPeerTransport` queda sin cubrir.
-- Emparejamiento sin código (`mp_match.js`): salas públicas en un pool fijo `90000-90015` (códigos aleatorios van en 10000-89999). "JUGAR MULTIJUGADOR" sondea las 16 (mensaje `['i']` → `['I', n, max]`), mide ping y entra a la de menos ms con hueco; si no hay, crea en la primera libre. La carrera (dos crean a la vez) se resuelve re-sondeando. Sin servidor propio: solo el broker público de PeerJS.

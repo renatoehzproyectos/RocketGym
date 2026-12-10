@@ -109,7 +109,6 @@ export async function startGame() {
     resetBall: doResetBall,
     containCar: containment.containCar, isGoalPause: match.isGoalPause,
     jumpSparks: sparks.spawnJumpSparks,
-    refreshState: () => state.snapshotBoth(),   // el multijugador lo usa al pasar de invitado a host
   };
   window.dispatchEvent(new Event('rs-ready'));
 

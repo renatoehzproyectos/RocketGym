@@ -48,9 +48,8 @@ export function startLoop(ctx) {
   let acc = 0;
   let last = performance.now();
 
-  // bg = true: lo llama el reloj en segundo plano del host (pestaña oculta, sin rAF): solo simula, no dibuja.
-  function frame(now, bg) {
-    if (!bg) requestAnimationFrame(frame);
+  function frame(now) {
+    requestAnimationFrame(frame);
     let dt = (now - last) / 1000;
     last = now;
     dt = Math.min(dt, 0.25);
@@ -59,15 +58,36 @@ export function startLoop(ctx) {
     readControls();
     if (SIM.lockInput) { ctl.throttle = 0; ctl.steer = 0; ctl.pitch = 0; ctl.yaw = 0; ctl.roll = 0; ctl.jump = false; ctl.boost = false; ctl.handbrake = false; }
     if (HOOKS.controls) HOOKS.controls(ctl, dt);
-    // Multijugador (window.__mp, ver modes/multiplayer.js): el host simula la física de todos; el invitado solo dibuja el
-    // estado de red. Los controles de los invitados los aplica el hook HOOKS.controls del host (antes de esta línea).
-    const MP = window.__mp;
-    const mpOn = !!(MP && MP.active);
-    const mpSim = !mpOn || MP.simulates;
-    const mpDraw = mpOn && !mpSim;   // invitado: multiplayer.js dibuja meshes/cámara
-    if (ctl.jump && !prevJumpBtn && !SIM.paused && !mpDraw) jumpSparksFor(carId, state.curr.carPos, state.curr.carRot);
+    // Multijugador: el visitante no aplica controles locales a la física (el host es autoridad).
+    // Soporta 1v1 legacy (carId2) y sistema 4v4 (window.__mp4Active / __mpPhys).
+    // 'host'/'guest' es la identidad; quien tiene la autoridad (mpSim) corre la física.
+    const mp4 = window.__mp4Active;
+    const mpRole = window.__mpRole || (mp4 ? (window.__mp4IsHost ? 'host' : 'guest') : null);
+    const mpSim = !mpRole || window.__mpSimulates !== false || (mp4 && !!window.__mp4IsHost);
+    if (ctl.jump && !prevJumpBtn && !SIM.paused && mpRole !== 'guest') jumpSparksFor(carId, state.curr.carPos, state.curr.carRot);
     prevJumpBtn = ctl.jump;
-    if (mpSim) Module.setCarControls(carId, ctl.throttle, ctl.steer, ctl.pitch, ctl.yaw, ctl.roll, ctl.jump, ctl.boost, ctl.handbrake);
+    const mpDraw = !!mpRole && !(mpRole === 'host' && mpSim);
+    if (mpSim) {
+      if (mp4 && window.__mpPhys && window.__mpSession) {
+        // 4v4: host aplica controles de todos vía physics-adapter
+        const phys = window.__mpPhys;
+        for (const p of window.__mpSession.pm.active()) {
+          if (p.isLocal) phys.applyControls(p.id, ctl);
+          else if (p.lastControls) phys.applyControls(p.id, p.lastControls);
+        }
+      } else {
+        // Legacy 1v1
+        const rc = window.__mpRemoteControls;
+        const id2 = window.__mpCarId2;
+        if (mpRole === 'guest') {
+          if (id2 != null) Module.setCarControls(id2, ctl.throttle, ctl.steer, ctl.pitch, ctl.yaw, ctl.roll, ctl.jump, ctl.boost, ctl.handbrake);
+          if (rc) Module.setCarControls(carId, rc.throttle, rc.steer, rc.pitch, rc.yaw, rc.roll, rc.jump, rc.boost, rc.handbrake);
+        } else {
+          Module.setCarControls(carId, ctl.throttle, ctl.steer, ctl.pitch, ctl.yaw, ctl.roll, ctl.jump, ctl.boost, ctl.handbrake);
+          if (mpRole === 'host' && rc && id2 != null) Module.setCarControls(id2, rc.throttle, rc.steer, rc.pitch, rc.yaw, rc.roll, rc.jump, rc.boost, rc.handbrake);
+        }
+      }
+    }
 
     const dtMs = dt * 1000;
     const stepStart = performance.now();
@@ -88,6 +108,19 @@ export function startLoop(ctx) {
         containCar();
         if (HOOKS.tick) HOOKS.tick();
         if (HOOKS.record) HOOKS.record();   // recorder.js (solo lectura; exporta partidas para rlcoach)
+        // Multijugador: coches remotos también deben quedar dentro de la cancha.
+        if (mp4 && window.__mpPhys) {
+          for (const [, cid] of window.__mpPhys.playerToCar) {
+            if (cid === carId) continue;
+            try {
+              const c2 = Module.getCarState(cid);
+              if (c2 && c2.pos) containCar(cid, c2.pos);
+            } catch (_) {}
+          }
+        } else if (mpRole && window.__mpCarId2 != null) {
+          const c2 = Module.getCarState(window.__mpCarId2);
+          if (c2 && c2.pos) containCar(window.__mpCarId2, c2.pos);
+        }
         acc -= TICK_TIME;
         ticks++;
       }
@@ -106,7 +139,6 @@ export function startLoop(ctx) {
       Module.setCarState(carId, state.curr.carPos.x, state.curr.carPos.y, state.curr.carPos.z, nvx, nvy, nvz);
       v.x = nvx; v.y = nvy; v.z = nvz;
     }
-    if (bg) return;   // pestaña oculta: física, goles y red siguen; nada se dibuja
     const stepMs = performance.now() - stepStart;
     const alpha = Math.min(Math.max(acc / TICK_TIME, 0), 1);
 
@@ -151,8 +183,44 @@ export function startLoop(ctx) {
       ballVisQuat.normalize();
     }
 
-    // Visitante: meshes/cámara los pinta multiplayer.js desde el estado de red (HOOKS.frame).
-    if (!mpDraw) {
+    // Multijugador 4v4: actualizar pelota + todos los meshes desde el adaptador de física.
+    // El visitante no simula (mpSim=false) pero el host ya empujó estado al Module vía setBallState/setCarState.
+    if (mp4 && window.__mpPhys) {
+      try {
+        const bs = Module.getBallState();
+        if (bs && bs.pos) {
+          rsToThreeInto(bs.pos.x, bs.pos.y, bs.pos.z, bp3);
+          ball.position.set(bp3.x, bp3.y, bp3.z);
+        }
+        const phys = window.__mpPhys;
+        if (typeof phys.updateMeshes === 'function') {
+          phys.updateMeshes(rsToThreeInto, rsRotToThreeQuat);
+        }
+        // Cámara sigue al coche local
+        const localId = window.__mpSession && window.__mpSession.localId;
+        const localSt = localId ? phys.getCarState(localId) : null;
+        if (localSt && localSt.pos) {
+          carPosBuf[0] = localSt.pos.x; carPosBuf[1] = localSt.pos.y; carPosBuf[2] = localSt.pos.z;
+          ballPosBuf[0] = bs && bs.pos ? bs.pos.x : 0;
+          ballPosBuf[1] = bs && bs.pos ? bs.pos.y : 0;
+          ballPosBuf[2] = bs && bs.pos ? bs.pos.z : 0;
+          const rot = localSt.rot;
+          if (rot) {
+            carFwdBuf[0] = rot[0]; carFwdBuf[1] = rot[1]; carFwdBuf[2] = rot[2];
+            carVelBuf[0] = localSt.vel ? localSt.vel.x : 0;
+            carVelBuf[1] = localSt.vel ? localSt.vel.y : 0;
+            carVelBuf[2] = localSt.vel ? localSt.vel.z : 0;
+            if (!updateMalikCamera(camera, carPosBuf, rot, carVelBuf, ballPosBuf, !!localSt.isOnGround, false, !!ctl.boost, dt)) {
+              updateCamera(camera, carPosBuf, carFwdBuf, rot[8] || 0, ballPosBuf, !!localSt.isOnGround, dt);
+            }
+          }
+        }
+        updateSparks(dt);
+      } catch (e) {
+        console.warn('[loop mp4 render]', e);
+      }
+    } else if (!mpDraw) {
+      // Single-player / host 1v1 que simula: ruta normal
       rsToThreeInto(ballPosUU.x, ballPosUU.y, ballPosUU.z, bp3);
       ball.position.set(bp3.x, bp3.y, bp3.z);
       ball.quaternion.copy(ballVisQuat);
@@ -212,6 +280,5 @@ export function startLoop(ctx) {
     }
   }
 
-  window.__rsBgFrame = (t) => frame(t, true);
   requestAnimationFrame(frame);
 }
